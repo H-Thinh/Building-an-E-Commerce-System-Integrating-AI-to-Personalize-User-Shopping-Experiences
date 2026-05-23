@@ -35,7 +35,6 @@ function PermissionPage() {
   const getDataAllPermissionGroups = async () => {
     try {
       const resPermissionGroup = await getAllPermissionGroup();
-      showToast(resPermissionGroup.message, resPermissionGroup.type);
       setDataPermissionGroupSelect(resPermissionGroup.data);
     } catch (error: any) {
       showToast(

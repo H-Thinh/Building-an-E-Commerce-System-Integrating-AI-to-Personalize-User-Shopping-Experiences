@@ -1,26 +1,27 @@
 import { togglePermissionGroupToRole } from "../types/RolePermissionGroup";
-import { createRole } from "../types/RoleType";
+import { CreateRole, UpdateRole } from "../types/RoleType";
 import axios from "../utils/axiosConfig";
 
 export const assignPermissionGroupToRole = async (
-  data: togglePermissionGroupToRole
+  data: togglePermissionGroupToRole,
 ) => {
   const res = await axios.post("/role-permission-groups", data);
   return res.data;
 };
 
-export const getStatusPermissionGroupByRoleId = async (roleId: number) => {
-  const res = await axios.get("/role-permission-groups/role/" + roleId);
-  return res.data;
-};
-
-export const addRole = async (data: createRole) => {
+export const addRole = async (data: CreateRole) => {
   const res = await axios.post("/roles", data);
   return res.data;
 };
 
-export const getAllRole = async () => {
-  const res = await axios.get("/roles");
+export const getAllRole = async (limit?: number, page?: number, search?: string) => {
+  const res = await axios.get("/roles", {
+    params: {
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
+    },
+  });
   return res.data;
 };
 
@@ -34,7 +35,7 @@ export const deleteRoleById = async (id: number) => {
   return res.data;
 };
 
-export const updateRoleById = async (id: number, data: createRole) => {
+export const updateRoleById = async (id: number, data: UpdateRole) => {
   const res = await axios.put("/roles/" + id, data);
   return res.data;
 };

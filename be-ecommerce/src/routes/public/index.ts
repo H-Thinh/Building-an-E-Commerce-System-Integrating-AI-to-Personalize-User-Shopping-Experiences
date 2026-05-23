@@ -13,6 +13,7 @@ import paymentRoutes from "./payment.routes";
 import voucherRoutes from "./voucher.routes";
 import productRoutes from "./product.routes";
 import categoryRoutes from "./category.routes";
+import pointRuleRoutes from "./pointRule.routes";
 import orderStatusRoutes from "./orderStatus.routes";
 import bankAccountRoutes from "./userBankAccount.routes";
 import paymentMethodRoutes from "./paymentMethod.routes";
@@ -44,6 +45,8 @@ router.use("/vouchers", voucherRoutes);
 router.use("/products", productRoutes);
 
 router.use("/categories", categoryRoutes);
+
+router.use("/point-rules", pointRuleRoutes);
 
 router.use("/bank-accounts", bankAccountRoutes);
 

@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -163,16 +196,14 @@ const updateProductById = async (req, res) => {
 };
 const deleteProductById = async (req, res) => {
     try {
-        const productId = Number(req.params.productId);
+        // Route là /:id nên dùng req.params.id
+        const productId = Number(req.params.id || req.params.productId);
         const productExist = await productModel_1.default.getProductById(productId);
         if (!productExist) {
             return res.status(404).json({ message: "Product này không tồn tại" });
         }
         await productModel_1.default.deleteProductById(productId);
-        const remainingProducts = await productModel_1.default.getAllProducts();
-        res
-            .status(200)
-            .json({ message: "Xóa thành công", data: remainingProducts });
+        res.status(200).json({ message: "Xóa thành công", type: "success" });
     }
     catch (error) {
         console.error(error);
@@ -225,30 +256,30 @@ const updateProductVariantById = async (req, res) => {
         if (!productExist) {
             return res.status(404).json({ message: "Product này không tồn tại" });
         }
-        const variantId = Number(req.params.variantId);
-        const variantExist = await productModel_1.default.getProductVariants(variantId);
+        // Route dùng /:id (không phải /:variantId)
+        const variantId = Number(req.params.id || req.params.variantId);
+        const variantExist = await productModel_1.default.getProductVariantsById(variantId);
         if (!variantExist) {
-            return res.status(404).json({ message: "Product này không tồn tại" });
+            return res.status(404).json({ message: "Biến thể không tồn tại" });
         }
         const { colorId, sizeId, stock } = req.body || {};
         const file = req.file;
-        const image = file ? file.path : "";
         const dataUpdate = {};
-        if (colorId !== undefined && colorId !== 0)
-            dataUpdate.colorId = colorId;
-        if (sizeId !== undefined && sizeId !== 0)
-            dataUpdate.sizeId = sizeId;
-        if (stock !== undefined && stock > 0)
-            dataUpdate.stock = stock;
-        if (image !== undefined)
-            dataUpdate.image_url = image;
+        if (colorId !== undefined && Number(colorId) !== 0)
+            dataUpdate.colorId = Number(colorId);
+        if (sizeId !== undefined && Number(sizeId) !== 0)
+            dataUpdate.sizeId = Number(sizeId);
+        // Fix: cho phép stock = 0 (hết hàng)
+        if (stock !== undefined)
+            dataUpdate.stock = Number(stock);
+        // Fix: chỉ update image khi có file upload thật
+        if (file)
+            dataUpdate.image_url = file.path;
         if (Object.keys(dataUpdate).length === 0) {
             return res.status(400).json({ message: "Không có dữ liệu để cập nhật" });
         }
         const variant = await productModel_1.default.updateProductVariantById(variantId, dataUpdate);
-        res
-            .status(200)
-            .json({ message: "Cập nhật variant thành công", data: variant });
+        res.status(200).json({ message: "Cập nhật variant thành công", data: variant });
     }
     catch (error) {
         console.error(error);
@@ -294,10 +325,14 @@ const createProductView = async (req, res) => {
                 type: "error",
             });
         }
-        const productView = await productModel_1.default.createProductView(userId, productId);
+        // Track view in Redis (non-blocking)
+        const { ProductViewService } = await Promise.resolve().then(() => __importStar(require("../services/redis/productView.service")));
+        ProductViewService.trackView(userId, productId).catch((err) => console.error("Failed to track view:", err));
+        // Get current stats
+        const stats = await ProductViewService.getProductViewStats(productId);
         return res.status(200).json({
             message: "Đã ghi nhận lượt xem",
-            data: productView,
+            data: stats,
         });
     }
     catch (error) {
@@ -307,6 +342,7 @@ const createProductView = async (req, res) => {
         });
     }
 };
+;
 const searchProduct = async (req, res) => {
     try {
         const keyword = req.query.keyword;

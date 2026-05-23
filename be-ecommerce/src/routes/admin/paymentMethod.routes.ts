@@ -1,42 +1,15 @@
 import { Router } from "express";
-
-import verifyToken from "../../middlewares/verifyToken";
-import { checkRole } from "../../middlewares/checkRole";
-
 import paymentMethodController from "../../controllers/paymentMethodController";
+import verifyToken from "../../middlewares/verifyToken";
+import { checkPermission } from "../../middlewares/checkPermission";
 
 const router = Router();
 
-router.get("/", verifyToken, paymentMethodController.getAllPaymentMethods);
-
-router.post(
-  "/",
-  verifyToken,
-  checkRole(["admin"]),
-  paymentMethodController.createPaymentMethod,
-);
-
-router.get("/:id", verifyToken, paymentMethodController.getPaymentMethodById);
-
-router.patch(
-  "/:id/toggle",
-  verifyToken,
-  checkRole(["admin"]),
-  paymentMethodController.toggleActivePaymentMethod,
-);
-
-router.put(
-  "/:id",
-  verifyToken,
-  checkRole(["admin"]),
-  paymentMethodController.updatePaymentMethodById,
-);
-
-router.delete(
-  "/:id",
-  verifyToken,
-  checkRole(["admin"]),
-  paymentMethodController.deletePaymentMethodById,
-);
+router.get("/", verifyToken, checkPermission("payment.view"), paymentMethodController.getAllPaymentMethods);
+router.get("/:id", verifyToken, checkPermission("payment.view"), paymentMethodController.getPaymentMethodById);
+router.post("/", verifyToken, checkPermission("payment.view"), paymentMethodController.createPaymentMethod);
+router.put("/:id", verifyToken, checkPermission("payment.view"), paymentMethodController.updatePaymentMethodById);
+router.patch("/:id/toggle", verifyToken, checkPermission("payment.view"), paymentMethodController.toggleActivePaymentMethod);
+router.delete("/:id", verifyToken, checkPermission("payment.view"), paymentMethodController.deletePaymentMethodById);
 
 export default router;

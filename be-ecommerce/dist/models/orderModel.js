@@ -33,6 +33,34 @@ const createOrder = async (data) => {
                 where: { id: variant.productId },
                 data: { sold: { increment: orderItem.quantity } },
             });
+            // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+            const product = await tx.product.findUnique({
+                where: { id: variant.productId },
+                include: { variants: true },
+            });
+            if (product) {
+                const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+                const statuses = await tx.productStatus.findMany();
+                const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+                console.log('Create order - Sum stock:', sumStock);
+                let newStatusId;
+                if (sumStock === 0) {
+                    newStatusId = statusMap["Tạm hết hàng"];
+                }
+                else if (sumStock < 50) {
+                    newStatusId = statusMap["Sắp hết hàng"];
+                }
+                else {
+                    newStatusId = statusMap["Còn hàng"];
+                }
+                if (newStatusId && newStatusId !== product.statusId) {
+                    await tx.product.update({
+                        where: { id: product.id },
+                        data: { statusId: newStatusId },
+                    });
+                    console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+                }
+            }
         }
         const order = await tx.order.create({
             data: {
@@ -83,7 +111,20 @@ const getAllOrders = async (search, skip = 0, take = 10) => {
             where,
             skip,
             take,
-            include: { status: true },
+            include: {
+                status: true,
+                payment: {
+                    orderBy: {
+                        createdAt: "desc",
+                    },
+                    take: 1,
+                    select: {
+                        id: true,
+                        status: true,
+                        method: { select: { id: true, code: true } },
+                    },
+                },
+            },
             orderBy: { createdAt: "desc" },
         }),
         PrismaClient_1.default.order.count({ where }),
@@ -96,6 +137,7 @@ const getAllOrders = async (search, skip = 0, take = 10) => {
             totalPrice: order.total_price,
             createdAt: order.createdAt,
             status: order.status,
+            payment: order.payment[0] || null,
         })),
         total,
     };
@@ -153,7 +195,10 @@ const getOrderById = async (id) => {
     const items = order.items.map((i) => {
         const reviewData = i.reviews;
         let review = null;
+        let hasReview = false;
+        let canReview = false;
         if (reviewData) {
+            hasReview = true;
             let images = [];
             try {
                 images = reviewData.images ? JSON.parse(reviewData.images) : [];
@@ -167,6 +212,10 @@ const getOrderById = async (id) => {
                 rating: reviewData.rating,
                 images,
             };
+        }
+        else {
+            // Chỉ cho phép đánh giá nếu đơn hàng đã DELIVERED
+            canReview = order.status.code === "DELIVERED";
         }
         const returnData = i.returns;
         let returns = null;
@@ -196,6 +245,8 @@ const getOrderById = async (id) => {
             name: i.variant.product.name_product,
             price: i.price,
             review,
+            hasReview,
+            canReview,
             size: i.variant.size?.Symbol,
             color: i.variant.color?.name_color,
             productId: i.variant.product.id,
@@ -267,7 +318,10 @@ const getOrdersByUserId = async (userId) => {
         const items = order.items.map((i) => {
             const reviewData = i.reviews;
             let review = null;
+            let hasReview = false;
+            let canReview = false;
             if (reviewData) {
+                hasReview = true;
                 let images = [];
                 try {
                     images = reviewData.images ? JSON.parse(reviewData.images) : [];
@@ -282,6 +336,10 @@ const getOrdersByUserId = async (userId) => {
                     images,
                 };
             }
+            else {
+                // Chỉ cho phép đánh giá nếu đơn hàng đã DELIVERED
+                canReview = order.status.code === "DELIVERED";
+            }
             return {
                 id: i.id,
                 imageVariant: i.variant.image_url,
@@ -289,6 +347,8 @@ const getOrdersByUserId = async (userId) => {
                 name: i.variant.product.name_product,
                 price: i.price,
                 review,
+                hasReview,
+                canReview,
                 productId: i.variant.product.id,
             };
         });
@@ -362,15 +422,43 @@ const cancelOrderByAdmin = async (id, reason) => {
         if (!cancelledStatus) {
             throw new Error("Cancelled status not found");
         }
-        // 🔥 Hoàn lại stock
+        // 🔥 Hoàn lại stock và cập nhật trạng thái sản phẩm
         for (const item of order.items) {
-            await tx.productVariant.update({
+            const variant = await tx.productVariant.update({
                 where: { id: item.variantId },
                 data: {
                     stock: { increment: item.quantity },
                     sold: { decrement: item.quantity },
                 },
             });
+            // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+            const product = await tx.product.findUnique({
+                where: { id: variant.productId },
+                include: { variants: true },
+            });
+            if (product) {
+                const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+                const statuses = await tx.productStatus.findMany();
+                const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+                console.log('Cancel order (Admin) - Sum stock:', sumStock);
+                let newStatusId;
+                if (sumStock === 0) {
+                    newStatusId = statusMap["Tạm hết hàng"];
+                }
+                else if (sumStock < 50) {
+                    newStatusId = statusMap["Sắp hết hàng"];
+                }
+                else {
+                    newStatusId = statusMap["Còn hàng"];
+                }
+                if (newStatusId && newStatusId !== product.statusId) {
+                    await tx.product.update({
+                        where: { id: product.id },
+                        data: { statusId: newStatusId },
+                    });
+                    console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+                }
+            }
         }
         // Update order status
         return await tx.order.update({
@@ -405,15 +493,43 @@ const cancelOrderByUserId = async (id, userId, reason) => {
         if (!cancelledStatus) {
             throw new Error("Cancelled status not found");
         }
-        // 🔥 Hoàn lại stock
+        // 🔥 Hoàn lại stock và cập nhật trạng thái sản phẩm
         for (const item of order.items) {
-            await tx.productVariant.update({
+            const variant = await tx.productVariant.update({
                 where: { id: item.variantId },
                 data: {
                     stock: { increment: item.quantity },
                     sold: { decrement: item.quantity },
                 },
             });
+            // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+            const product = await tx.product.findUnique({
+                where: { id: variant.productId },
+                include: { variants: true },
+            });
+            if (product) {
+                const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+                const statuses = await tx.productStatus.findMany();
+                const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+                console.log('Cancel order (User) - Sum stock:', sumStock);
+                let newStatusId;
+                if (sumStock === 0) {
+                    newStatusId = statusMap["Tạm hết hàng"];
+                }
+                else if (sumStock < 50) {
+                    newStatusId = statusMap["Sắp hết hàng"];
+                }
+                else {
+                    newStatusId = statusMap["Còn hàng"];
+                }
+                if (newStatusId && newStatusId !== product.statusId) {
+                    await tx.product.update({
+                        where: { id: product.id },
+                        data: { statusId: newStatusId },
+                    });
+                    console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+                }
+            }
         }
         // Update order status
         return await tx.order.update({
@@ -475,17 +591,101 @@ const returnOrderByUserId = async (orderItemId, userId, reason, image_url) => {
         return newReturn;
     });
 };
+const confirmCodPaymentAndDelivery = async (orderId, adminId) => {
+    return await PrismaClient_1.default.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({
+            where: { id: orderId },
+            include: {
+                status: true,
+                paymentMethod: true,
+                payment: { take: 1, orderBy: { createdAt: 'desc' } }
+            },
+        });
+        if (!order) {
+            throw new Error("Order not found");
+        }
+        // Kiểm tra phương thức thanh toán phải là COD
+        if (order.paymentMethod.code !== "COD") {
+            throw new Error("This function is only for COD orders");
+        }
+        // Chỉ cho phép xác nhận khi đơn đã DELIVERED (khách đã xác nhận nhận hàng)
+        if (order.status.code !== "DELIVERED") {
+            throw new Error("Order must be DELIVERED before confirming COD payment");
+        }
+        const payment = order.payment[0];
+        if (!payment) {
+            throw new Error("Payment not found");
+        }
+        if (payment.status === "success") {
+            throw new Error("Payment already confirmed");
+        }
+        // Xác nhận đã nhận tiền COD
+        await tx.payment.update({
+            where: { id: payment.id },
+            data: {
+                status: "success",
+                collectedByAdminId: adminId,
+                received_at: new Date(),
+            },
+        });
+        // Cộng điểm thưởng cho khách
+        const totalPrice = Number(order.total_price);
+        const earnedPoints = Math.floor(totalPrice / 10000) * 10;
+        if (earnedPoints > 0 && order.userId) {
+            await tx.user.update({
+                where: { id: order.userId },
+                data: { points: { increment: earnedPoints } },
+            });
+            await tx.pointHistory.create({
+                data: {
+                    userId: order.userId,
+                    points: earnedPoints,
+                    type: "EARNED",
+                    description: `Nhận ${earnedPoints} điểm từ đơn hàng COD #${order.id}`,
+                },
+            });
+            console.log(`✅ COD Order #${order.id}: Added ${earnedPoints} points to user ${order.userId}`);
+        }
+        // Cập nhật earned_points trong order
+        return await tx.order.update({
+            where: { id: orderId },
+            data: { earned_points: earnedPoints },
+            include: {
+                status: true,
+                user: { select: { name: true, email: true } },
+                paymentMethod: { select: { name: true } },
+            },
+        });
+    });
+};
 const updateOrderStatusById = async (id) => {
     return await PrismaClient_1.default.$transaction(async (tx) => {
         const order = await tx.order.findUnique({
             where: { id },
-            include: { status: true },
+            include: {
+                status: true,
+                paymentMethod: true,
+                payment: {
+                    take: 1,
+                    orderBy: { createdAt: 'desc' }
+                }
+            },
         });
         if (!order) {
             throw new Error("Order not found");
         }
         if (order.status.is_final) {
             throw new Error("Cannot update final status");
+        }
+        // 🔒 Kiểm tra trạng thái thanh toán cho đơn hàng VNPAY
+        if (order.paymentMethod.code === "VNPAY") {
+            const payment = order.payment[0];
+            if (!payment) {
+                throw new Error("Payment information not found for VNPAY order");
+            }
+            if (payment.status !== "success") {
+                throw new Error("Cannot update order status: VNPAY payment not completed yet");
+            }
         }
         const nextStatus = await tx.orderStatus.findFirst({
             where: {
@@ -506,8 +706,14 @@ const updateOrderStatusById = async (id) => {
         if (nextStatus.code === "SHIPPING") {
             updateData.shipped_at = new Date();
         }
+        // ❌ REMOVED: Không tự động cộng điểm khi chuyển sang DELIVERED
+        // Logic cộng điểm sẽ được xử lý riêng:
+        // - COD: Admin xác nhận đã nhận tiền -> cộng điểm
+        // - VNPAY: Khách hàng xác nhận đã nhận -> cộng điểm
         if (nextStatus.code === "DELIVERED") {
             updateData.delivered_at = new Date();
+            console.log(`⚠️ Order #${order.id} moved to DELIVERED but points NOT added automatically`);
+            console.log(`Payment method: ${order.paymentMethod.code}`);
         }
         return await tx.order.update({
             where: { id },
@@ -524,7 +730,7 @@ const confirmOrderReceived = async (orderId, userId) => {
     return await PrismaClient_1.default.$transaction(async (tx) => {
         const order = await tx.order.findUnique({
             where: { id: orderId },
-            include: { status: true },
+            include: { status: true, paymentMethod: true },
         });
         if (!order || order.userId !== userId) {
             throw new Error("Order not found");
@@ -541,11 +747,40 @@ const confirmOrderReceived = async (orderId, userId) => {
         if (!statusDelivered) {
             throw new Error("DELIVERED status not found");
         }
+        // Chỉ cộng điểm cho đơn hàng VNPAY khi khách hàng xác nhận đã nhận
+        let earnedPoints = 0;
+        if (order.paymentMethod.code === "VNPAY") {
+            const totalPrice = Number(order.total_price);
+            earnedPoints = Math.floor(totalPrice / 10000) * 10;
+            if (earnedPoints > 0) {
+                // Cập nhật điểm cho user
+                await tx.user.update({
+                    where: { id: userId },
+                    data: {
+                        points: { increment: earnedPoints },
+                    },
+                });
+                // Lưu lịch sử điểm
+                await tx.pointHistory.create({
+                    data: {
+                        userId: userId,
+                        points: earnedPoints,
+                        type: "EARNED",
+                        description: `Nhận ${earnedPoints} điểm từ đơn hàng VNPAY #${order.id}`,
+                    },
+                });
+                console.log(`✅ VNPAY Order #${order.id}: Added ${earnedPoints} points to user ${userId}`);
+            }
+        }
+        else {
+            console.log(`⚠️ COD Order #${order.id}: Points will be added when admin confirms payment`);
+        }
         return await tx.order.update({
             where: { id: orderId },
             data: {
                 statusId: statusDelivered.id,
                 delivered_at: new Date(),
+                earned_points: earnedPoints,
             },
         });
     });
@@ -586,6 +821,17 @@ const getLatestPendingOrders = async () => {
         },
         include: {
             status: true,
+            payment: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+                take: 1,
+                select: {
+                    id: true,
+                    status: true,
+                    method: { select: { id: true, code: true } },
+                },
+            },
         },
         orderBy: { createdAt: "desc" },
         take: 10,
@@ -597,6 +843,7 @@ const getLatestPendingOrders = async () => {
         totalPrice: order.total_price,
         createdAt: order.createdAt,
         status: order.status,
+        payment: order.payment[0] || null,
     }));
 };
 const orderModel = {
@@ -611,6 +858,7 @@ const orderModel = {
     cancelOrderByUserId,
     returnOrderByUserId,
     confirmOrderReceived,
+    confirmCodPaymentAndDelivery,
     getTotalSoldProducts,
     updateOrderStatusById,
     getLatestPendingOrders,

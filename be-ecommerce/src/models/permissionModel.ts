@@ -19,16 +19,37 @@ const updatePermissionById = async (
 const deletePermissionById = async (id: number) =>
   await prisma.permission.delete({ where: { id } });
 
-const getPermissions = async (search?: string) => {
-  return await prisma.permission.findMany({
-    where: search
-      ? {
-          label: {
-            contains: search,
+const getPermissions = async (search?: string, skip?: number, limit?: number) => {
+  const where = search
+    ? {
+        OR: [
+          { label: { contains: search } },
+          { name: { contains: search } },
+          { description: { contains: search } },
+        ],
+      }
+    : {};
+
+  const [data, total] = await Promise.all([
+    prisma.permission.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { updatedAt: "desc" },
+      include: {
+        group: {
+          select: {
+            id: true,
+            name: true,
+            label: true,
           },
-        }
-      : {},
-  });
+        },
+      },
+    }),
+    prisma.permission.count({ where }),
+  ]);
+
+  return { data, total };
 };
 
 const getPermissionById = async (id: number) =>

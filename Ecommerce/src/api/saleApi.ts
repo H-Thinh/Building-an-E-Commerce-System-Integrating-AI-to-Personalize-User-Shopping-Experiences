@@ -16,10 +16,12 @@ export const updateSaleById = async (id: number, data: UpdateSale) => {
   return res.data;
 };
 
-export const getAllSales = async (search?: string) => {
+export const getAllSales = async (limit?: number, page?: number, search?: string) => {
   const res = await axios.get("/sales/", {
     params: {
-      search: search || undefined,
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
     },
   });
   return res.data;

@@ -133,7 +133,7 @@ function OrderReturnForm({
                 data-purpose="manual-refund-btn"
                 type="button"
               >
-                Hoàn trả thủ công
+                Hoàn tiền thủ công
               </button>
               {/* {paymentMethod === "VNPAY" ? (
                 <button

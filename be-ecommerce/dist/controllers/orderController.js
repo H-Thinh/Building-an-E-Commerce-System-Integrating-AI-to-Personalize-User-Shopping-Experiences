@@ -7,13 +7,45 @@ const orderValidation_1 = require("../validation/orderValidation");
 const orderModel_1 = __importDefault(require("../models/orderModel"));
 const productModel_1 = __importDefault(require("../models/productModel"));
 const orderStatusModel_1 = __importDefault(require("../models/orderStatusModel"));
+const PrismaClient_1 = __importDefault(require("../PrismaClient"));
 const order_producer_1 = require("../services/rabbitmq/order/order.producer");
 const paginate_1 = require("../utils/paginate");
 const parseDateRange_1 = require("../utils/parseDateRange");
 const createOrder = async (req, res) => {
     try {
         const userId = req.user?.userId;
-        const { voucherId, totalPrice, shippingFee, address, email, name, note, phone, usedPoints, earnedPoints, paymentMethod, item, pointDiscount, } = req.body || {};
+        console.log(req.user);
+        if (!userId) {
+            return res.status(401).json({ message: "Unauthorized" });
+        }
+        // Kiểm tra email đã xác thực chưa
+        const user = await PrismaClient_1.default.user.findUnique({
+            where: { id: userId },
+            select: { is_verifyEmail: true, email: true, name: true },
+        });
+        if (!user) {
+            return res.status(404).json({ message: "Không tìm thấy người dùng" });
+        }
+        if (!user.is_verifyEmail) {
+            // Admin bypass kiểm tra xác thực email khi tạo đơn hộ khách
+            const isAdmin = req.user?.isAdmin;
+            if (!isAdmin) {
+                return res.status(403).json({
+                    message: "Vui lòng xác thực email trước khi đặt hàng",
+                    type: "email_not_verified",
+                });
+            }
+        }
+        const { voucherId, totalPrice, shippingFee, 
+        // Client gửi: address, email, name, phone, note
+        // Admin gửi: receiver_address, receiver_email, receiver_name, receiver_phone, receiver_note
+        address, receiver_address, email, receiver_email, name, receiver_name, note, receiver_note, phone, receiver_phone, usedPoints, earnedPoints, paymentMethod, item, pointDiscount, } = req.body || {};
+        // Ưu tiên receiver_* (admin), fallback về field ngắn (client)
+        const finalName = receiver_name ?? name;
+        const finalEmail = receiver_email ?? email;
+        const finalPhone = receiver_phone ?? phone;
+        const finalAddress = receiver_address ?? address;
+        const finalNote = receiver_note ?? note;
         if (!item || !Array.isArray(item) || item.length === 0) {
             return res
                 .status(400)
@@ -64,11 +96,11 @@ const createOrder = async (req, res) => {
                 .json({ message: "Lỗi không tìm thấy trạng thái đơn hàng" });
         }
         const orderData = {
-            receiver_address: address,
-            receiver_email: email,
-            receiver_phone: phone,
-            receiver_name: name,
-            receiver_note: note,
+            receiver_address: finalAddress,
+            receiver_email: finalEmail,
+            receiver_phone: finalPhone,
+            receiver_name: finalName,
+            receiver_note: finalNote,
             userId,
             voucherId: voucherId ? parseInt(voucherId) : undefined,
             statusId: orderStatus.id,
@@ -85,6 +117,22 @@ const createOrder = async (req, res) => {
             return res.status(400).json({ message: "Dữ liệu không hợp lệ", errors });
         }
         const order = await orderModel_1.default.createOrder(orderData);
+        // Tự động tạo payment record cho đơn COD
+        // (VNPAY sẽ tạo payment khi khách bấm thanh toán)
+        const paymentMethodRecord = await PrismaClient_1.default.paymentMethod.findUnique({
+            where: { id: parseInt(paymentMethod) },
+        });
+        if (paymentMethodRecord?.code === "COD") {
+            await PrismaClient_1.default.payment.create({
+                data: {
+                    orderId: order.id,
+                    amount: order.total_price,
+                    status: "pending",
+                    payment_method: parseInt(paymentMethod),
+                },
+            });
+            console.log(`✅ COD payment record created for order #${order.id}`);
+        }
         (0, order_producer_1.publishOrderConfirmationEmail)({
             to: order.receiver_email,
             receiverName: order.receiver_name,
@@ -223,10 +271,10 @@ const deleteOrderById = async (req, res) => {
 };
 const cancelOrderByAdmin = async (req, res) => {
     try {
-        const account = req.account;
-        if (!account) {
+        const user = req.user;
+        if (!user || !user.isAdmin) {
             return res.status(401).json({
-                message: "Bạn chưa đăng nhập",
+                message: "Bạn chưa đăng nhập hoặc không có quyền admin",
                 type: "error",
             });
         }
@@ -333,6 +381,7 @@ const returnOrderByUserId = async (req, res) => {
         return res.status(201).json({
             message: "Đã gửi yêu cầu trả đơn hàng thành công",
             type: "success",
+            data: updatedOrder,
         });
     }
     catch (error) {
@@ -365,7 +414,37 @@ const updateOrderStatusById = async (req, res) => {
         });
     }
     catch (error) {
-        console.log(error);
+        console.log("❌ Update order status error:", error);
+        if (error.message === "Order not found") {
+            return res.status(404).json({
+                message: "Không tìm thấy đơn hàng",
+                type: "error",
+            });
+        }
+        if (error.message === "Cannot update final status") {
+            return res.status(400).json({
+                message: "Không thể cập nhật trạng thái đã hoàn thành",
+                type: "error",
+            });
+        }
+        if (error.message === "No next status found") {
+            return res.status(400).json({
+                message: "Không tìm thấy trạng thái tiếp theo",
+                type: "error",
+            });
+        }
+        if (error.message === "Payment information not found for VNPAY order") {
+            return res.status(400).json({
+                message: "Không tìm thấy thông tin thanh toán cho đơn hàng VNPAY",
+                type: "error",
+            });
+        }
+        if (error.message === "Cannot update order status: VNPAY payment not completed yet") {
+            return res.status(400).json({
+                message: "Không thể cập nhật trạng thái: Khách hàng chưa thanh toán VNPAY",
+                type: "error",
+            });
+        }
         return res.status(500).json({
             message: error.message || "Internal Server Error",
         });
@@ -429,6 +508,61 @@ const getTotalSoldProducts = async (req, res) => {
         });
     }
 };
+const confirmCodPaymentAndDelivery = async (req, res) => {
+    try {
+        const user = req.user;
+        if (!user || !user.isAdmin) {
+            return res.status(401).json({
+                message: "Bạn chưa đăng nhập hoặc không có quyền admin",
+                type: "error",
+            });
+        }
+        const { orderId } = req.params;
+        if (!orderId || isNaN(Number(orderId))) {
+            return res.status(400).json({
+                message: "orderId không hợp lệ",
+                type: "error",
+            });
+        }
+        const updatedOrder = await orderModel_1.default.confirmCodPaymentAndDelivery(Number(orderId), user.userId);
+        return res.status(200).json({
+            message: "Đã xác nhận thanh toán COD và hoàn thành đơn hàng",
+            type: "success",
+            data: updatedOrder,
+        });
+    }
+    catch (error) {
+        console.error("❌ Confirm COD payment error:", error);
+        if (error.message === "Order not found") {
+            return res.status(404).json({
+                message: "Không tìm thấy đơn hàng",
+                type: "error",
+            });
+        }
+        if (error.message === "This function is only for COD orders") {
+            return res.status(400).json({
+                message: "Chức năng này chỉ dành cho đơn hàng COD",
+                type: "error",
+            });
+        }
+        if (error.message === "Order must be in SHIPPING status") {
+            return res.status(400).json({
+                message: "Khách hàng chưa xác nhận đã nhận hàng",
+                type: "error",
+            });
+        }
+        if (error.message === "Payment already confirmed") {
+            return res.status(400).json({
+                message: "Thanh toán đã được xác nhận trước đó",
+                type: "error",
+            });
+        }
+        return res.status(500).json({
+            message: "Lỗi server",
+            type: "error",
+        });
+    }
+};
 const getLatestPendingOrders = async (req, res) => {
     try {
         const orders = await orderModel_1.default.getLatestPendingOrders();
@@ -458,6 +592,7 @@ const orderController = {
     cancelOrderByUserId,
     returnOrderByUserId,
     confirmOrderReceived,
+    confirmCodPaymentAndDelivery,
     getTotalSoldProducts,
     updateOrderStatusById,
     getLatestPendingOrders,

@@ -99,6 +99,7 @@ function MeasurementFrom({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -114,19 +115,27 @@ function MeasurementFrom({
           showToast("Không có gì thay đổi", "warning");
           return;
         }
+        console.log('Đang cập nhật đo lường:', idMeasurement);
         const resMeasurement = await updateMeasurementById(
           idMeasurement,
           updateData,
         );
+        console.log('Cập nhật đo lường thành công:', resMeasurement);
+        showToast("Cập nhật đo lường thành công!", "success");
         setIdMeasurement(null);
       } else {
+        console.log('Đang tạo đo lường mới...');
         const resMeasurement = await createMeasurement(data);
+        console.log('Tạo đo lường thành công:', resMeasurement);
+        showToast("Tạo đo lường thành công!", "success");
       }
 
       setInputMeasurement({ name: "", unit: "" });
+      setErrors({});
       handleGetDataAllMeasurement();
-    } catch (error) {
-      console.log(error);
+    } catch (error: any) {
+      console.error('Lỗi đo lường:', error);
+      showToast(error.response?.data?.message || "Thao tác thất bại", "error");
     }
   };
 

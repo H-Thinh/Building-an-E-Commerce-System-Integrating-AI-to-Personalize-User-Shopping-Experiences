@@ -3,6 +3,7 @@ import roleModel from "../models/roleModel";
 import roleValidation from "../validation/roleValidation";
 import RoleType from "../types/RoleType";
 import { Prisma } from "../generated/prisma";
+import { getPaginationParams, buildPaginatedResponse } from "../utils/paginate";
 
 const createRole = async (req: Request, res: Response) => {
   try {
@@ -18,8 +19,8 @@ const createRole = async (req: Request, res: Response) => {
     const roleVali = roleValidation({
       name_role: name,
       description,
-      permissions: permissionArr,
     });
+
     if (Object.keys(roleVali).length > 0) {
       return res.status(404).json(roleVali);
     }
@@ -62,23 +63,15 @@ const createRole = async (req: Request, res: Response) => {
 
 const getRoles = async (req: Request, res: Response) => {
   try {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 4;
+    const { page, limit, skip } = getPaginationParams(req.query);
+    const search = req.query.search as string | undefined;
 
-    const startIndex = (page - 1) * limit;
-    const endIndex = page * limit;
-
-    const roles = await roleModel.getRoles();
-    const paginatedRoles = roles.slice(startIndex, endIndex);
+    const { data, total } = await roleModel.getRoles(search, skip, limit);
 
     res.status(200).json({
       message: "Lấy dữ liệu các role thành công",
-      data: paginatedRoles,
-      page,
-      limit,
-      total: roles.length,
-      totalPages: Math.ceil(roles.length / limit),
       type: "success",
+      ...buildPaginatedResponse(data, total, page, limit),
     });
   } catch (error) {
     res.status(500).json({ message: error, type: "error" });
@@ -103,12 +96,16 @@ const updateRoleById = async (req: Request, res: Response) => {
         .json({ message: "Role không tồn tại", type: "error" });
     }
 
-    const { name, description } = req.body || {};
+    const { name, description, permissions } = req.body || {};
 
-    const nameExist = await roleModel.checkNameExcludeId(name, roleId);
+    if (name !== undefined) {
+      const nameExist = await roleModel.checkNameExcludeId(name, roleId);
 
-    if (nameExist) {
-      return res.status(400).json({ message: "Trùng name", type: "error" });
+      if (nameExist) {
+        return res
+          .status(400)
+          .json({ message: "Tên vai trò đã tồn tại", type: "error" });
+      }
     }
 
     const dataUpdate: Partial<RoleType> = {};
@@ -116,16 +113,22 @@ const updateRoleById = async (req: Request, res: Response) => {
     if (name !== undefined) dataUpdate.name_role = name;
     if (description !== undefined) dataUpdate.description = description;
 
-    if (Object.keys(dataUpdate).length === 0) {
+    const hasPermissionUpdate = Array.isArray(permissions);
+
+    if (Object.keys(dataUpdate).length === 0 && !hasPermissionUpdate) {
       return res
         .status(400)
         .json({ message: "Không có dữ liệu để cập nhật", type: "error" });
     }
 
-    const role = await roleModel.updateRoleById(roleId, dataUpdate);
+    const role = await roleModel.updateRoleById(
+      roleId,
+      dataUpdate,
+      hasPermissionUpdate ? permissions : undefined,
+    );
 
     res.status(200).json({
-      message: "Cập nhật role thành công",
+      message: "Cập nhật vai trò thành công",
       data: role,
       type: "success",
     });

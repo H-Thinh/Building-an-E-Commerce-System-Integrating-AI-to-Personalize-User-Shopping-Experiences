@@ -6,7 +6,7 @@ import { orderLimiter } from "../../config/rateLimiter.config";
 
 const router = Router();
 
-router.post("/", orderLimiter, orderController.createOrder);
+router.post("/", orderLimiter, verifyToken, orderController.createOrder);
 
 router.get("/my-orders", verifyToken, orderController.getMyOrders);
 

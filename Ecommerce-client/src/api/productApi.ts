@@ -1,9 +1,28 @@
+import type { SortType } from "../type/ProductType";
 import axios from "../utils/axiosConfig";
 
 export type ProductSort = "best_seller" | "newest" | "price_desc" | "price_asc";
 
-export const FeaturedProducts = async () => {
-  const res = await axios.get("/products/featured");
+export const FeaturedProducts = async (
+  page: number = 1,
+  limit: number = 5,
+  minPrice: number,
+  maxPrice: number,
+  color: number,
+  size: number,
+  sort: SortType,
+) => {
+  const res = await axios.get("/products/featured", {
+    params: {
+      sort,
+      page,
+      limit,
+      minPrice,
+      maxPrice,
+      ...(color ? { color } : {}),
+      ...(size ? { size } : {}),
+    },
+  });
   return res.data;
 };
 
@@ -17,8 +36,26 @@ export const getProductBySlug = async (slug: string) => {
   return res.data;
 };
 
-export const getSaleProducts = async () => {
-  const res = await axios.get("/products/sale");
+export const getSaleProducts = async (
+  page: number = 1,
+  limit: number = 10,
+  minPrice: number,
+  maxPrice: number,
+  color: number,
+  size: number,
+  sort: SortType,
+) => {
+  const res = await axios.get("/products/sale", {
+    params: {
+      sort,
+      page,
+      limit,
+      minPrice,
+      maxPrice,
+      ...(color ? { color } : {}),
+      ...(size ? { size } : {}),
+    },
+  });
   return res.data;
 };
 

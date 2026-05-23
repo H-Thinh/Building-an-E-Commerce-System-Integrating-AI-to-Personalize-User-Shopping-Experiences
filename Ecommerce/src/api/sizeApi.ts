@@ -1,4 +1,4 @@
-import { CreateSize } from "../types/SizeType";
+import { CreateSize, UpdateSizeGuide } from "../types/SizeType";
 import axios from "../utils/axiosConfig";
 
 export const createSize = async (data: CreateSize) => {
@@ -37,9 +37,11 @@ export const getSizeGuideByIdSizeMeasurement = async (
 export const updateSizeGuideById = async (
   sizeGuideId: number,
   sizeMeasurementId: number,
+  data: UpdateSizeGuide,
 ) => {
-  const res = await axios.get(
+  const res = await axios.put(
     `/size-guides/${sizeGuideId}/measurement/${sizeMeasurementId}`,
+    data,
   );
   return res.data;
 };

@@ -5,7 +5,7 @@ import { FaHistory, FaRegSave } from "react-icons/fa";
 import { MdOutlinePerson, MdOutlineToll, MdPhotoCamera } from "react-icons/md";
 import { IoMdAddCircleOutline, IoMdRemoveCircleOutline } from "react-icons/io";
 
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { getUserById, updateUserById } from "../../api/userApi";
 
@@ -16,6 +16,7 @@ import { InfoUserType, UpdateUserType } from "../../types/UserType";
 
 function CustomerDetailPage() {
   const { showToast } = useToast();
+  const naviga = useNavigate();
 
   const { id } = useParams();
 
@@ -45,8 +46,6 @@ function CustomerDetailPage() {
       const resUser = await getUserById(id);
       setDataUserInfoUser(resUser.data);
       setInputInfoUser({ ...resUser.data, type: "increase" });
-
-      showToast(resUser.message, resUser.type);
     } catch (error: any) {
       showToast(error.response?.data?.message || "Lỗi", "error");
     }
@@ -154,6 +153,7 @@ function CustomerDetailPage() {
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -169,7 +169,11 @@ function CustomerDetailPage() {
         return;
       }
 
+      console.log("Đang cập nhật thông tin khách hàng:", id);
       const resUser = await updateUserById(id, formDataUser);
+      console.log("Cập nhật khách hàng thành công:", resUser);
+
+      showToast("Cập nhật thông tin khách hàng thành công!", "success");
 
       setInputInfoUser({
         address: "",
@@ -183,7 +187,11 @@ function CustomerDetailPage() {
       });
       getDataUserById(id);
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error("Lỗi cập nhật khách hàng:", error);
+      showToast(
+        error.response?.data?.message || "Cập nhật thông tin thất bại",
+        "error",
+      );
     }
   };
 
@@ -196,7 +204,9 @@ function CustomerDetailPage() {
           <>
             <Button
               title="Hủy"
-              onClick={() => {}}
+              onClick={() => {
+                naviga(-1);
+              }}
               className="border border-border-light dark:border-border-dark font-semibold text-sm hover:bg-primary/20"
             />
             <Button

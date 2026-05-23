@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import * as jwt from "jsonwebtoken";
-import { AuthenticatedRequest } from "../types/express";
+import { AuthenticatedRequest } from "../types/express.d";
 
 const verifyToken = (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -12,17 +12,13 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
 
     const secret = process.env.JWT_SECRET;
 
-    if (!token || !secret) {
+    if (!secret) {
       return res.status(401).json({ message: "Unauthorized", type: "error" });
     }
 
-    const decoded = jwt.verify(token, secret) as jwt.JwtPayload;
+    const decoded = jwt.verify(token, secret) as Express.User;
 
-    if (decoded.role) {
-      (req as AuthenticatedRequest).account = decoded;
-    } else {
-      (req as AuthenticatedRequest).user = decoded;
-    }
+    (req as AuthenticatedRequest).user = decoded;
 
     next();
   } catch (error) {

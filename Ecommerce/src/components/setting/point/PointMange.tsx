@@ -16,6 +16,8 @@ import {
 } from "../../../api/pointRuleApi";
 
 function PointMange() {
+  const [idPointRule, setIdPointRule] = useState<number | null>(null);
+
   const { showToast } = useToast();
 
   const [isShowModalPoint, setIsShowModalPoint] = useState(false);
@@ -43,6 +45,7 @@ function PointMange() {
       showToast(error.response?.data?.message || "Lỗi", "error");
     }
   };
+
   return (
     <section
       className="bg-card-light dark:bg-card-dark p-6 rounded-xl border border-border-light dark:border-border-dark"
@@ -68,7 +71,11 @@ function PointMange() {
           return (
             <div
               key={pointRule.id}
-              className="flex items-center justify-between p-4 border border-border-light dark:border-border-dark rounded-lg"
+              className="flex items-center justify-between p-4 border border-border-light dark:border-border-dark rounded-lg hover:opacity-[.67] cursor-pointer"
+              onDoubleClick={() => {
+                setIsShowModalPoint(true);
+                setIdPointRule(pointRule.id);
+              }}
             >
               <div className="flex items-center gap-4">
                 <FaRegCircleCheck
@@ -100,8 +107,11 @@ function PointMange() {
         })}
       </div>
       <PointForm
+        idPointRule={idPointRule}
         isShowModalPoint={isShowModalPoint}
+        setIdPointRule={setIdPointRule}
         setIsShowModalPoint={setIsShowModalPoint}
+        getDataALlPointRules={getDataALlPointRules}
       />
     </section>
   );

@@ -30,10 +30,12 @@ export const createPermission = async (data: CreatePermission) => {
   return res.data;
 };
 
-export const getAllPermission = async (search?: string) => {
+export const getAllPermission = async (limit?: number, page?: number, search?: string) => {
   const res = await axios.get("/permissions", {
     params: {
-      search: search || undefined,
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
     },
   });
   return res.data;

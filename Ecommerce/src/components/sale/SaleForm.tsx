@@ -106,6 +106,7 @@ function SaleForm({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -125,20 +126,28 @@ function SaleForm({
           showToast("Không có gì thay đổi", "warning");
           return;
         }
+        console.log('Đang cập nhật sale:', idSale);
         const resVoucher = await updateSaleById(idSale, updateData);
+        console.log('Cập nhật sale thành công:', resVoucher);
+        showToast("Cập nhật sale thành công!", "success");
         setIdSale(null);
       } else {
+        console.log('Đang tạo sale mới...');
         const resSale = await createSale(data);
+        console.log('Tạo sale thành công:', resSale);
+        showToast("Tạo sale thành công!", "success");
       }
       onReloadSale();
       handleResetVoucher();
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi sale:', error);
+      showToast(error.response?.data?.message || "Thao tác thất bại", "error");
     }
   };
 
   const getDataSaleById = async (id: number) => {
     try {
+      console.log('Đang tải thông tin sale:', id);
       const resVoucher = await getSaleById(id);
 
       const data = {
@@ -152,9 +161,10 @@ function SaleForm({
 
       setInputSale(data);
       setOriginalData(data);
-      showToast(resVoucher.message, resVoucher.type);
+      console.log('Tải thông tin sale thành công');
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi tải sale:', error);
+      showToast(error.response?.data?.message || "Tải thông tin sale thất bại", "error");
     }
   };
 

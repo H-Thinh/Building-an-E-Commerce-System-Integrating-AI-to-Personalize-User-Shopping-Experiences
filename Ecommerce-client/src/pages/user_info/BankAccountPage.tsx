@@ -24,7 +24,7 @@ function BankAccountpage() {
 
   const handleTogglePrimaryBank = async (id: number) => {
     try {
-      const resPrimary = await togglePrimaryUserbankAccount(id);
+    await togglePrimaryUserbankAccount(id);
       handleGetAllBankAccount();
     } catch (error) {
       console.log(error);

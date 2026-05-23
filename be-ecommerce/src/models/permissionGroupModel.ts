@@ -24,7 +24,6 @@ const updatePermissionGroupById = async (
 const getPermissionGroups = async () => {
   const permissionGroups = await prisma.permissionGroup.findMany({
     include: {
-      rolePermissionGroups: true,
       permissions: true,
       _count: {
         select: { permissions: true },

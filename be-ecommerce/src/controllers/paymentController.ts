@@ -48,6 +48,12 @@ const createVNPayUrl = async (req: Request, res: Response) => {
 
     const method = await paymentMethodModel.getPaymentMethodByCode("VNPAY");
 
+    if (!method) {
+      return res
+        .status(200)
+        .json({ message: "Lỗi chưa có phương thức thanh toán", type: "error" });
+    }
+
     const payment = await paymentModel.createPayment({
       amount,
       orderId: Number(orderId),
@@ -112,7 +118,7 @@ const resultVnPay = async (req: Request, res: Response) => {
       return acc;
     }, {});
 
-  const signData = querystring.stringify(sortedParams, { encode: true });
+  const signData = querystring.stringify(sortedParams, { encode: false });
 
   const checkHash = crypto
     .createHmac("sha512", process.env.VNPAY_HASH_SECRET!.trim())
@@ -153,13 +159,12 @@ const resultVnPay = async (req: Request, res: Response) => {
     });
 
     if (payment) {
+      const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
       return res.redirect(
-        `http://localhost:3000/payment/notification?order=${orderId}&amount=${amount}&code=${codebank}&method=${"VNPAY"}`,
+        `${clientUrl}/payment/notification?order=${orderId}&amount=${amount}&code=${codebank}&method=${"VNPAY"}`,
       );
     }
   } else {
-    console.log("Loi");
-
     return res.json({
       success: false,
       message: "Thanh toán thất bại",
@@ -172,6 +177,12 @@ const createPayment = async (req: Request, res: Response) => {
     const { orderId, amount } = req.body;
 
     const method = await paymentMethodModel.getPaymentMethodByCode("COD");
+
+    if (!method) {
+      return res
+        .status(200)
+        .json({ message: "Lỗi chưa có phương thức thanh toán", type: "error" });
+    }
 
     const errorsPayment = paymentValidation({
       orderId,

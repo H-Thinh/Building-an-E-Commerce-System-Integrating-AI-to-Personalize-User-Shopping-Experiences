@@ -101,7 +101,7 @@ function SidebarLeft() {
     },
     {
       path: "/sizes",
-      label: "Kích cỡ",
+      label: "Số đo",
       icon: FaRulerHorizontal,
     },
     // {

@@ -3,8 +3,12 @@ interface RoleBase {
   description: string;
 }
 
-export interface createRole extends RoleBase {
+export interface CreateRole extends RoleBase {
   permissions: number[];
+}
+
+export interface UpdateRole extends Partial<RoleBase> {
+  permissions?: number[];
 }
 
 export interface getRole extends RoleBase {

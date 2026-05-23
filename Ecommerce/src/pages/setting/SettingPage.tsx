@@ -54,7 +54,7 @@ function SettingPage() {
                   className="w-full pl-4 pr-4 py-2 rounded-lg bg-background-light dark:bg-background-dark border border-border-light dark:border-border-dark focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted-light dark:placeholder:text-text-muted-dark"
                   id="store-name"
                   type="text"
-                  value="E-Commerce Store"
+                  defaultValue="E-Commerce Store"
                 />
               </div>
               <div>
@@ -65,7 +65,7 @@ function SettingPage() {
                   className="w-full pl-4 pr-4 py-2 rounded-lg bg-background-light dark:bg-background-dark border border-border-light dark:border-border-dark focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted-light dark:placeholder:text-text-muted-dark"
                   id="store-email"
                   type="email"
-                  value="support@example.com"
+                  defaultValue="support@example.com"
                 />
               </div>
               <div className="col-span-2">
@@ -76,7 +76,7 @@ function SettingPage() {
                   className="w-full pl-4 pr-4 py-2 rounded-lg bg-background-light dark:bg-background-dark border border-border-light dark:border-border-dark focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted-light dark:placeholder:text-text-muted-dark"
                   id="store-address"
                   type="text"
-                  value="123 Đường ABC, Phường X, Quận Y, TP. Hồ Chí Minh"
+                  defaultValue="123 Đường ABC, Phường X, Quận Y, TP. Hồ Chí Minh"
                 />
               </div>
             </div>

@@ -129,6 +129,7 @@ function VoucherForm({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -150,20 +151,28 @@ function VoucherForm({
           showToast("Không có gì thay đổi", "warning");
           return;
         }
+        console.log('Đang cập nhật voucher:', idVoucher);
         const resVoucher = await updateVoucherById(idVoucher, updateData);
+        console.log('Cập nhật voucher thành công:', resVoucher);
+        showToast("Cập nhật voucher thành công!", "success");
         setIdVoucher(null);
       } else {
+        console.log('Đang tạo voucher mới...');
         const resVoucher = await createVoucher(data);
+        console.log('Tạo voucher thành công:', resVoucher);
+        showToast("Tạo voucher thành công!", "success");
       }
       handleResetVoucher();
       onReloadVoucher();
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi voucher:', error);
+      showToast(error.response?.data?.message || "Thao tác thất bại", "error");
     }
   };
 
   const getDataVoucherById = async (id: number) => {
     try {
+      console.log('Đang tải thông tin voucher:', id);
       const resVoucher = await getVoucherById(id);
 
       const data = {
@@ -178,9 +187,10 @@ function VoucherForm({
       };
       setInputVoucher(data);
       setOriginalData(data);
-      showToast(resVoucher.message, resVoucher.type);
+      console.log('Tải thông tin voucher thành công');
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi tải voucher:', error);
+      showToast(error.response?.data?.message || "Tải thông tin voucher thất bại", "error");
     }
   };
 

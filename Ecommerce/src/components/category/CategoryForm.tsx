@@ -136,6 +136,7 @@ function CategoryForm({
         }
         await updateCategoryById(idCategory, formData);
         setIdCategory(null);
+        showToast("Cập nhật thể loại thành công", "success");
       } else {
         const formData = new FormData();
         formData.append("name", input.name);
@@ -147,6 +148,7 @@ function CategoryForm({
           formData.append("imageCategory", input.imageCategory);
         }
         await createCategory(formData);
+        showToast("Tạo thể loại thành công", "success");
       }
       handleResetFormCategory();
     } catch (error: any) {
@@ -164,7 +166,7 @@ function CategoryForm({
         name: resCategory.data.name_category,
         imageCategory: resCategory.data.image_category,
       };
-      
+
       setInput(data);
       setOriginalData(data);
       showToast(resCategory.message, resCategory.type);
@@ -211,7 +213,7 @@ function CategoryForm({
               className="border border-border-light dark:border-border-dark font-semibold text-sm hover:bg-primary/20"
             />
             <Button
-              title="Lưu thể loại"
+              title={`${idCategory ? "Cập nhật" : "Lưu"} thể loại`}
               icon={<FaRegSave className="text-xl" />}
               onClick={() => {
                 handleSubmitCategory();

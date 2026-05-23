@@ -30,15 +30,9 @@ const getPaymentMethodById = async (id: number) =>
   });
 
 const getPaymentMethodByCode = async (code: string) => {
-  const method = await prisma.paymentMethod.findUnique({
+  return await prisma.paymentMethod.findUnique({
     where: { code },
   });
-
-  if (!method) {
-    throw new Error("Payment method not found");
-  }
-
-  return method;
 };
 
 const updatePaymentMethodById = async (

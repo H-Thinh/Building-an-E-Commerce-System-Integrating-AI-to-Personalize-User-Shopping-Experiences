@@ -8,9 +8,6 @@ const roleValidation = (data) => {
     if (!data.description) {
         errors.description = "Vui lòng nhập mô tả về role của bạn";
     }
-    if (data.permissions.length === 0) {
-        errors.permissions = "Vui lòng chọn permission cho role";
-    }
     return errors;
 };
 exports.default = roleValidation;

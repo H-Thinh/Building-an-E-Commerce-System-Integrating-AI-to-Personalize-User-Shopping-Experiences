@@ -1,6 +1,6 @@
 import { Modal } from "antd";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 
 import { FaStar } from "react-icons/fa";
 import { MdAddAPhoto } from "react-icons/md";
@@ -9,12 +9,15 @@ import { IoMdClose } from "react-icons/io";
 import { createReview } from "../../api/reviewApi";
 import type { OrderItemType, OrderType } from "../../type/OrderType";
 import type { UploadFile } from "../../type/UploadType";
+import { useToast } from "../../hook/useToast";
 
 interface ReviewFormProps {
   items: OrderItemType[];
   isComment: boolean;
   order: OrderType;
-  onToggleComment: (id: number) => void;
+  reviewingItem?: OrderItemType | null; // Sản phẩm cụ thể cần đánh giá
+  onToggleComment: (id: number, specificItem?: OrderItemType) => void;
+  onReviewSuccess?: () => void; // Callback to reload data
 }
 
 function ReviewForm({
@@ -22,8 +25,11 @@ function ReviewForm({
   onToggleComment,
   order,
   items,
+  reviewingItem,
+  onReviewSuccess,
 }: ReviewFormProps) {
   const inputRefImage = useRef<HTMLInputElement | null>(null);
+  const { showToast } = useToast();
 
   const [hover, setHover] = useState(0);
 
@@ -43,10 +49,21 @@ function ReviewForm({
     Partial<Record<keyof typeof inputComment, string>>
   >({});
 
-  const currentItem = items[currentIndex];
+  // Determine which items to show for review
+  const reviewableItems = useMemo(() => {
+    if (reviewingItem) {
+      // Đánh giá sản phẩm cụ thể
+      return [reviewingItem];
+    } else {
+      // Đánh giá tất cả sản phẩm có thể đánh giá (legacy behavior)
+      return items.filter(item => item.canReview && !item.hasReview);
+    }
+  }, [reviewingItem, items]);
+
+  const currentItem = reviewableItems[currentIndex];
 
   useEffect(() => {
-    if (!isComment || !items[currentIndex].review) return;
+    if (!isComment || !currentItem?.review) return;
 
     setInputComment({
       content: currentItem.review.content,
@@ -54,7 +71,12 @@ function ReviewForm({
       images: currentItem.review.images,
     });
     setDisableInput(true);
-  }, [isComment]);
+  }, [isComment, currentItem]);
+
+  // If no items can be reviewed, don't show the modal
+  if (reviewableItems.length === 0) {
+    return null;
+  }
 
   const readFileAsync = (file: File): Promise<UploadFile> => {
     return new Promise((resolve, reject) => {
@@ -95,7 +117,7 @@ function ReviewForm({
     setImagesSrcReview((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmitReivew = async (orderId: number) => {
+  const handleSubmitReivew = async (orderItemId: number) => {
     try {
       const newErrors: Partial<typeof errors> = {};
 
@@ -118,7 +140,7 @@ function ReviewForm({
 
       formData.append("comment", inputComment.content.toString());
 
-      formData.append("orderItemId", orderId.toString());
+      formData.append("orderItemId", orderItemId.toString());
 
       formData.append("productId", currentItem.productId.toString());
 
@@ -129,9 +151,19 @@ function ReviewForm({
       }
 
       const resReview = await createReview(formData);
-      console.log(resReview);
+      console.log('✅ Review created:', resReview);
+      
+      // Hiển thị thông báo thành công
+      showToast('Đánh giá sản phẩm thành công! Cảm ơn bạn đã chia sẻ.', 'success');
+      
+      // Reset form for next item
+      setInputComment({ content: "", rating: 0, images: [] });
+      setImagesSrcReview([]);
+      setErrors({});
+      
     } catch (error) {
-      console.log(error);
+      console.error('❌ Create review error:', error);
+      showToast('Có lỗi xảy ra khi đánh giá sản phẩm. Vui lòng thử lại.', 'error');
     }
   };
 
@@ -139,6 +171,9 @@ function ReviewForm({
     onToggleComment(order.id);
     setInputComment({ content: "", rating: 0, images: [] });
     setImagesSrcReview([]);
+    setCurrentIndex(0); // Reset to first reviewable item
+    setDisableInput(false);
+    setErrors({});
   }
   return (
     <Modal
@@ -153,11 +188,17 @@ function ReviewForm({
             Hủy
           </button>
           <button
-            onClick={() => {
-              handleSubmitReivew(order.id);
-              if (currentIndex + 1 === items.length) {
+            onClick={async () => {
+              await handleSubmitReivew(reviewableItems[currentIndex].id);
+              
+              if (currentIndex + 1 === reviewableItems.length) {
+                // All reviews completed, close modal and reload data
                 onToggleComment(order.id);
+                if (onReviewSuccess) {
+                  onReviewSuccess();
+                }
               } else {
+                // Move to next item
                 setCurrentIndex((prev) => prev + 1);
               }
             }}
@@ -169,6 +210,14 @@ function ReviewForm({
       }
     >
       <div className="p-6 flex flex-col gap-6">
+        {reviewableItems.length > 1 && (
+          <div className="text-center">
+            <span className="text-sm text-text-light-secondary dark:text-text-dark-secondary">
+              Đánh giá sản phẩm {currentIndex + 1} / {reviewableItems.length}
+            </span>
+          </div>
+        )}
+        
         <div className="flex gap-4 items-center bg-background-light dark:bg-background-dark/50 p-3 rounded-xl border border-border-light dark:border-border-dark">
           <img
             alt="Product"
@@ -179,6 +228,11 @@ function ReviewForm({
             <h4 className="font-semibold text-text-light-primary dark:text-text-dark-primary leading-tight">
               {currentItem.name}
             </h4>
+            <p className="text-sm text-text-light-secondary dark:text-text-dark-secondary">
+              {currentItem.color && `Màu: ${currentItem.color}`}
+              {currentItem.color && currentItem.size && " • "}
+              {currentItem.size && `Size: ${currentItem.size}`}
+            </p>
           </div>
         </div>
         <div className="flex flex-col items-center gap-3">
@@ -214,6 +268,9 @@ function ReviewForm({
               />
             ))}
           </div>
+          {errors.rating && (
+            <p className="text-red-500 text-xs mt-1">{errors.rating}</p>
+          )}
         </div>
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-text-light-primary dark:text-text-dark-primary">
@@ -231,6 +288,9 @@ function ReviewForm({
               }));
             }}
           />
+          {errors.content && (
+            <p className="text-red-500 text-xs mt-1">{errors.content}</p>
+          )}
         </div>
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-text-light-primary dark:text-text-dark-primary">

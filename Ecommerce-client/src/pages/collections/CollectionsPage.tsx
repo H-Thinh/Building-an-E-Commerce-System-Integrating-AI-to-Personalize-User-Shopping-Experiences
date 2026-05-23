@@ -1,28 +1,49 @@
-import { useEffect, useState, type ChangeEvent } from "react";
-import CollectionsList from "../../components/collections/CollectionsList";
-import { getAllColors } from "../../api/colorApi";
-import { getAllSizes } from "../../api/sizeApi";
-import { formatMoneyString } from "../../utils/formatPrice";
 import { useParams } from "react-router-dom";
-import type { ColorType } from "../../type/ColorType";
+import { useEffect, useState } from "react";
+
+import CollectionsList from "../../components/collections/CollectionsList";
+
+import { getAllSizes } from "../../api/sizeApi";
+import { getAllColors } from "../../api/colorApi";
+import { getProductBySlugCategory } from "../../api/categoryApi";
+import { FeaturedProducts, getSaleProducts } from "../../api/productApi";
+
+import { formatMoneyString } from "../../utils/formatPrice";
+
 import type { SizeType } from "../../type/SizeType";
+import type { ColorType } from "../../type/ColorType";
+import type { ProductType, SortType } from "../../type/ProductType";
+
+import Slider from "rc-slider";
+import "rc-slider/assets/index.css";
 
 function CollectionsPage() {
   const { collectionKey } = useParams();
 
   const [inputCollections, setInputCollections] = useState<{
-    price: number;
     color: number;
     size: number;
   }>({
-    price: 2000000,
     color: 0,
     size: 0,
   });
 
+  const [minPrice, setMinPrice] = useState(0);
+  const [maxPrice, setMaxPrice] = useState(2000000);
+
+  const [sort, setSort] = useState<SortType>("newest");
+
+  const [page, setPage] = useState<number>(1);
+
+  const [totalProduct, setTotalProduct] = useState(0);
+
+  const limitProduct = 10;
+
   const [dataColors, setDataColors] = useState<ColorType[]>([]);
 
   const [dataSizes, setDataSizes] = useState<SizeType[]>([]);
+
+  const [dataProducts, setDataProducts] = useState<ProductType[]>([]);
 
   const getDataColorsAndSizes = async () => {
     try {
@@ -37,18 +58,78 @@ function CollectionsPage() {
     }
   };
 
+  const handleGetDataFeaturedProducts = async () => {
+    try {
+      const resPro = await FeaturedProducts(
+        page,
+        limitProduct,
+        minPrice,
+        maxPrice,
+        inputCollections.color,
+        inputCollections.size,
+        sort,
+      );
+      setTotalProduct(resPro.total);
+      setDataProducts(resPro.data);
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const getDataProductBySlugCategory = async (slug: string) => {
+    try {
+      const resProducts = await getProductBySlugCategory(
+        slug,
+        page,
+        limitProduct,
+        minPrice,
+        maxPrice,
+        inputCollections.color,
+        inputCollections.size,
+        sort,
+      );
+      setDataProducts(resProducts.data);
+      setTotalProduct(resProducts.total);
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const getDataSaleProducts = async () => {
+    try {
+      const resProducts = await getSaleProducts(
+        page,
+        limitProduct,
+        minPrice,
+        maxPrice,
+        inputCollections.color,
+        inputCollections.size,
+        sort,
+      );
+      setDataProducts(resProducts.data);
+      setTotalProduct(resProducts.total);
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  useEffect(() => {
+    if (!collectionKey) {
+      handleGetDataFeaturedProducts();
+      return;
+    }
+
+    if (collectionKey === "sale") {
+      getDataSaleProducts();
+      return;
+    }
+
+    getDataProductBySlugCategory(collectionKey);
+  }, [collectionKey, sort]);
+
   useEffect(() => {
     getDataColorsAndSizes();
   }, []);
-
-  function handleInputChanger(
-    e: ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) {
-    setInputCollections((prev) => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }));
-  }
 
   return (
     <main className="container mx-auto px-4 py-8">
@@ -59,23 +140,31 @@ function CollectionsPage() {
               <h3 className="text-xs font-bold uppercase tracking-widest text-slate-900 mb-6">
                 Khoảng giá (VNĐ)
               </h3>
-              <div className="px-2">
-                <input
-                  className="w-full h-1 bg-slate-500 rounded-lg appearance-none cursor-pointer accent-primary"
-                  max={2000000}
+              <div className="relative w-full">
+                <Slider
+                  range
                   min={0}
+                  max={2000000}
                   step={10000}
-                  type="range"
-                  name="price"
-                  onChange={handleInputChanger}
-                  value={inputCollections.price}
+                  allowCross={false}
+                  value={[minPrice, maxPrice]}
+                  onChange={(value) => {
+                    if (Array.isArray(value)) {
+                      const [min, max] = value;
+
+                      if (min > max) return;
+
+                      setMinPrice(min);
+                      setMaxPrice(max);
+                    }
+                  }}
                 />
                 <div className="flex items-center justify-between mt-4">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tight px-2 py-1 bg-slate-50 border border-slate-100 rounded">
-                    0đ
+                    {formatMoneyString(String(minPrice))}đ
                   </span>
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tight px-2 py-1 bg-slate-50 border border-slate-100 rounded">
-                    {formatMoneyString(String(inputCollections.price))}đ
+                    {formatMoneyString(String(maxPrice))}đ
                   </span>
                 </div>
               </div>
@@ -124,12 +213,35 @@ function CollectionsPage() {
                 })}
               </div>
             </section>
-            <button className="w-full py-4 bg-primary text-white text-[11px] font-bold rounded-lg shadow-sm hover:opacity-90 transition-opacity uppercase tracking-widest">
+            <button
+              onClick={() => {
+                if (!collectionKey) {
+                  handleGetDataFeaturedProducts();
+                  return;
+                }
+
+                if (collectionKey === "sale") {
+                  getDataSaleProducts();
+                  return;
+                }
+
+                getDataProductBySlugCategory(collectionKey);
+              }}
+              className="w-full py-4 bg-primary text-white text-[11px] font-bold rounded-lg shadow-sm hover:opacity-90 transition-opacity uppercase tracking-widest"
+            >
               Áp dụng lọc
             </button>
           </div>
         </aside>
-        <CollectionsList collectionKey={collectionKey} />
+        <CollectionsList
+          sort={sort}
+          page={page}
+          totalProduct={totalProduct}
+          dataProducts={dataProducts}
+          limitProduct={limitProduct}
+          setPage={setPage}
+          setSort={setSort}
+        />
       </div>
     </main>
   );

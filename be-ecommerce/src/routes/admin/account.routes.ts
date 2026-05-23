@@ -11,9 +11,9 @@ router.put(
   "/",
   verifyToken,
   uploadAvatarAccount.single("avatarAccount"),
-  accountController.updateAccountById,
+  accountController.updateUserById,
 );
 
-router.get("/", verifyToken, accountController.getAccountById);
+router.get("/", verifyToken, accountController.getUserById);
 
 export default router;

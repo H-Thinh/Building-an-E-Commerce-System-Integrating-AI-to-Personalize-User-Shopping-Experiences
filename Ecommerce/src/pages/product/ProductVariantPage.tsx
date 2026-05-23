@@ -5,19 +5,22 @@ import Button from "../../components/common/Button";
 import HeaderPage from "../../components/common/Header";
 import ButtonBack from "../../components/common/ButtonBack";
 
-import ColorOrSizeForm from "../../components/product/ColorOrSizeForm";
-
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 
 import { useToast } from "../../hook/useToast";
+
 import { getAllColors } from "../../api/colorApi";
 import { getAllSizes } from "../../api/sizeApi";
-import { ColorType } from "../../types/ColorType";
-import { SizeType } from "../../types/SizeType";
-import ProductVariantList from "../../components/product/ProductVariantList";
-import { CreateProductVariant } from "../../types/ProductType";
-import { UploadFile } from "../../types/UploadType";
 import { createProductVariant } from "../../api/productApi";
+
+import { SizeType } from "../../types/SizeType";
+import { ColorType } from "../../types/ColorType";
+import { UploadFile } from "../../types/UploadType";
+import { CreateProductVariant } from "../../types/ProductType";
+
+import ColorOrSizeForm from "../../components/product/ColorOrSizeForm";
+import ProductVariantList from "../../components/product/ProductVariantList";
+
 import { useParams } from "react-router-dom";
 
 function ProductVariantPage() {
@@ -28,6 +31,8 @@ function ProductVariantPage() {
   const imageRefVariant = useRef<HTMLInputElement | null>(null);
 
   const [isOpenModal, setIsOpenModal] = useState(false);
+  const [formType, setFormType] = useState<'color' | 'size'>('color'); // Xác định loại form cần hiển thị
+  const [refreshTrigger, setRefreshTrigger] = useState(0); // Trigger để refresh variant list
 
   const [dataColors, setDataColors] = useState<ColorType[]>([]);
 
@@ -94,19 +99,20 @@ function ProductVariantPage() {
       const newErrors: Partial<typeof errors> = {};
 
       if (!inputProductVariant.stock) {
-        newErrors.stock = "Vui lòng nhập tên thể loại";
+        newErrors.stock = "Vui lòng nhập số lượng";
       }
 
       if (!inputProductVariant.sizeId) {
-        newErrors.sizeId = "Vui lòng nhập mô tả thể loại";
+        newErrors.sizeId = "Vui lòng chọn kích cỡ";
       }
 
       if (!inputProductVariant.colorId) {
-        newErrors.colorId = "Vui lòng nhập mô tả thể loại";
+        newErrors.colorId = "Vui lòng chọn màu sắc";
       }
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -118,17 +124,29 @@ function ProductVariantPage() {
         formData.append("variantCover", imagesSrcVariant.file);
       }
 
+      console.log('Đang tạo biến thể sản phẩm...');
       const resVariant = await createProductVariant(Number(id), formData);
-      console.log(resVariant);
+      console.log('Tạo biến thể thành công:', resVariant);
+      
+      showToast("Tạo biến thể sản phẩm thành công!", "success");
+      
+      // Reset form
+      setInputProductVariant({ stock: 0, colorId: 0, sizeId: 0 });
+      setImagesSrcVariant(null);
+      setErrors({});
+      
+      // Trigger refresh variant list
+      setRefreshTrigger(prev => prev + 1);
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi tạo biến thể:', error);
+      showToast(error.response?.data?.message || "Tạo biến thể thất bại", "error");
     }
   };
 
   return (
     <>
       <HeaderPage
-        title="Biến thể: Son môi cao cấp"
+        title={`Biến thể: ${id}`}
         content="Quản lý kho, giá và hình ảnh cho từng màu sắc và kích cỡ."
         component={
           <>
@@ -144,7 +162,7 @@ function ProductVariantPage() {
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-6">
           <ButtonBack />
-          <ProductVariantList idVar={Number(id)} />
+          <ProductVariantList idVar={Number(id)} refreshTrigger={refreshTrigger} />
         </div>
         <div className="lg:col-span-1 space-y-6">
           <div className="p-6 bg-card-light dark:bg-card-dark rounded-xl border border-border-light dark:border-border-dark sticky top-6">
@@ -157,12 +175,12 @@ function ProductVariantPage() {
             <div className="space-y-5">
               <div>
                 <label className="text-sm font-medium text-text-muted-light dark:text-text-muted-dark block mb-2">
-                  Màu sắc
+                  Màu sắc <span className="text-red-500">*</span>
                 </label>
                 <div className="flex flex-wrap gap-3">
                   {dataColors.map((color) => {
                     return (
-                      <label className="cursor-pointer relative group">
+                      <label key={color.id} className="cursor-pointer relative group">
                         <input
                           className="peer sr-only"
                           name="colorId"
@@ -181,16 +199,23 @@ function ProductVariantPage() {
                     );
                   })}
                   <button
-                    onClick={() => setIsOpenModal(true)}
+                    onClick={() => {
+                      console.log('Mở form thêm màu');
+                      setFormType('color');
+                      setIsOpenModal(true);
+                    }}
                     className="size-8 rounded-full border border-dashed border-text-muted-light dark:border-text-muted-dark flex items-center justify-center text-text-muted-light hover:border-primary hover:text-primary transition-colors"
                   >
                     <IoMdAdd className="text-lg" />
                   </button>
                 </div>
+                {errors.colorId && (
+                  <p className="text-red-500 text-xs mt-2">{errors.colorId}</p>
+                )}
               </div>
               <div>
                 <label className="text-sm font-medium text-text-muted-light dark:text-text-muted-dark block mb-2">
-                  Kích cỡ
+                  Kích cỡ <span className="text-red-500">*</span>
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {dataSizes.map((size) => {
@@ -210,12 +235,19 @@ function ProductVariantPage() {
                     );
                   })}
                   <button
-                    onClick={() => setIsOpenModal(true)}
+                    onClick={() => {
+                      console.log('Mở form thêm kích cỡ');
+                      setFormType('size');
+                      setIsOpenModal(true);
+                    }}
                     className="size-8 rounded border border-dashed border-text-muted-light dark:border-text-muted-dark flex items-center justify-center text-text-muted-light hover:border-primary hover:text-primary transition-colors"
                   >
                     <IoMdAdd className="text-lg" />
                   </button>
                 </div>
+                {errors.sizeId && (
+                  <p className="text-red-500 text-xs mt-2">{errors.sizeId}</p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -223,7 +255,7 @@ function ProductVariantPage() {
                     className="text-sm font-medium text-text-muted-light dark:text-text-muted-dark block mb-1"
                     htmlFor="variant-stock"
                   >
-                    Số lượng
+                    Số lượng <span className="text-red-500">*</span>
                   </label>
                   <input
                     className="w-full p-2 rounded-lg bg-background-light dark:bg-background-dark border border-border-light dark:border-border-dark focus:outline-none focus:ring-2 focus:ring-primary/50 placeholder:text-text-muted-light dark:placeholder:text-text-muted-dark text-sm"
@@ -234,6 +266,9 @@ function ProductVariantPage() {
                     onChange={handleInputChange}
                     value={inputProductVariant.stock}
                   />
+                  {errors.stock && (
+                    <p className="text-red-500 text-xs mt-1">{errors.stock}</p>
+                  )}
                 </div>
               </div>
 
@@ -287,6 +322,8 @@ function ProductVariantPage() {
       <ColorOrSizeForm
         isOpenModal={isOpenModal}
         setIsOpenModal={setIsOpenModal}
+        formType={formType}
+        onSuccess={getDataColorsAndSizes}
       />
     </>
   );

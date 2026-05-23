@@ -103,18 +103,21 @@ const updatePaymentMethodById = async (req: Request, res: Response) => {
   try {
     const id = parseInt(req.params.id);
 
-    if (!id) {
-      return res
-        .status(400)
-        .json({ message: "ID phương thức thanh toán không hợp lệ" });
+    if (isNaN(id) || id <= 0) {
+      return res.status(400).json({
+        message: "ID phương thức thanh toán không hợp lệ",
+        type: "error",
+      });
     }
 
     const existingPaymentMethod =
       await paymentMethodModel.getPaymentMethodById(id);
+
     if (!existingPaymentMethod) {
-      return res
-        .status(404)
-        .json({ message: "Không tìm thấy phương thức thanh toán" });
+      return res.status(404).json({
+        message: "Không tìm thấy phương thức thanh toán",
+        type: "error",
+      });
     }
 
     const { name, code, description, is_active } = req.body || {};
@@ -127,23 +130,29 @@ const updatePaymentMethodById = async (req: Request, res: Response) => {
     if (is_active !== undefined) updateData.is_active = Boolean(is_active);
 
     if (Object.keys(updateData).length === 0) {
-      return res.status(400).json({ message: "Không có dữ liệu để cập nhật" });
+      return res
+        .status(400)
+        .json({ message: "Không có dữ liệu để cập nhật", type: "error" });
     }
 
     const errors = updatePaymentMethodValidation(updateData);
+
     if (Object.keys(errors).length > 0) {
-      return res.status(400).json({ message: "Dữ liệu không hợp lệ", errors });
+      return res
+        .status(400)
+        .json({ message: "Dữ liệu không hợp lệ", errors, type: "error" });
     }
 
-    // Check if code exists (if updating code)
     if (updateData.code && updateData.code !== existingPaymentMethod.code) {
       const existingCode = await paymentMethodModel.getPaymentMethodByCode(
         updateData.code,
       );
+
       if (existingCode) {
-        return res
-          .status(400)
-          .json({ message: "Mã phương thức thanh toán đã tồn tại" });
+        return res.status(400).json({
+          message: "Mã phương thức thanh toán đã tồn tại",
+          type: "error",
+        });
       }
     }
 
@@ -151,13 +160,15 @@ const updatePaymentMethodById = async (req: Request, res: Response) => {
       id,
       updateData,
     );
+
     return res.status(200).json({
       message: "Cập nhật phương thức thanh toán thành công",
       data: paymentMethod,
+      type: "success",
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: "Lỗi server" });
+    return res.status(500).json({ message: "Lỗi server", type: "error" });
   }
 };
 
@@ -182,7 +193,10 @@ const deletePaymentMethodById = async (req: Request, res: Response) => {
     await paymentMethodModel.deletePaymentMethodById(id);
     return res
       .status(200)
-      .json({ message: "Xóa phương thức thanh toán thành công" });
+      .json({
+        message: "Xóa phương thức thanh toán thành công",
+        type: "success",
+      });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ message: "Lỗi server" });

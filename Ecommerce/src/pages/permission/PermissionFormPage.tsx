@@ -58,11 +58,11 @@ function PermissionFormPage() {
   const getDataAllPermissionGroups = async () => {
     try {
       const resPermissionGroup = await getAllPermissionGroup();
-      showToast(resPermissionGroup.message, resPermissionGroup.type);
       setDataPermissionGroup(resPermissionGroup.data);
     } catch (error: any) {
+      console.error('Lỗi tải nhóm quyền:', error);
       showToast(
-        error.response?.data?.message || "Tạo nhóm quyền thất bại",
+        error.response?.data?.message || "Tải danh sách nhóm quyền thất bại",
         "error",
       );
     }
@@ -70,8 +70,8 @@ function PermissionFormPage() {
 
   const getDataPermissionById = async (id: number) => {
     try {
+      console.log('Đang tải thông tin quyền:', id);
       const resPermission = await getPermissionById(id);
-      showToast(resPermission.message, resPermission.type);
       const data: CreatePermission = {
         name: resPermission.data.name,
         label: resPermission.data.label,
@@ -81,8 +81,9 @@ function PermissionFormPage() {
 
       setInputPermission(data);
     } catch (error: any) {
+      console.error('Lỗi tải quyền:', error);
       showToast(
-        error.response?.data?.message || "Tạo nhóm quyền thất bại",
+        error.response?.data?.message || "Tải thông tin quyền thất bại",
         "error",
       );
     }
@@ -147,6 +148,7 @@ function PermissionFormPage() {
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -157,14 +159,20 @@ function PermissionFormPage() {
         groupId: inputPermission.groupId,
       };
 
-      setInputPermission({ description: "", groupId: 0, label: "", name: "" });
-
+      console.log('Đang tạo quyền mới...');
       const res = await createPermission(data);
+      console.log('Tạo quyền thành công:', res);
+      
+      showToast("Tạo quyền thành công!", "success");
+      
+      setInputPermission({ description: "", groupId: 0, label: "", name: "" });
+      setErrors({});
       getDataAllPermissionGroups();
-      showToast(res.message, res.type);
+      
     } catch (error: any) {
+      console.error('Lỗi tạo quyền:', error);
       showToast(
-        error.response?.data?.message || "Tạo nhóm quyền thất bại",
+        error.response?.data?.message || "Tạo quyền thất bại",
         "error",
       );
     }

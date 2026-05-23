@@ -85,6 +85,14 @@ const getProductsToCart = async (cartId, userId) => {
         voucher: null,
     };
 };
+const findOrCreateCart = async (userId) => {
+    // Use upsert to avoid race condition
+    return await PrismaClient_1.default.cart.upsert({
+        where: { userId },
+        update: {}, // No update needed if exists
+        create: { userId },
+    });
+};
 const findCartByUserId = async (userId) => await PrismaClient_1.default.cart.findUnique({ where: { userId } });
 const increaseQuantity = async (cartId, variantId) => {
     const item = await PrismaClient_1.default.cartItem.findFirst({
@@ -120,6 +128,7 @@ const cartModel = {
     createCart,
     addProductToCart,
     findCartByUserId,
+    findOrCreateCart,
     decreaseQuantity,
     increaseQuantity,
     getProductsToCart,

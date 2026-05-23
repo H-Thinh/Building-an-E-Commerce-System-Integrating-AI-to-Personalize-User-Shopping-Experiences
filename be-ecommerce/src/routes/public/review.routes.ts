@@ -14,6 +14,8 @@ router.post(
 
 router.get("/my-reviews", verifyToken, reviewController.getMyReviews);
 
+router.get("/order-item/:orderItemId", verifyToken, reviewController.getOrderItemForReview);
+
 router.get(
   "/product/:productId",
   verifyToken,

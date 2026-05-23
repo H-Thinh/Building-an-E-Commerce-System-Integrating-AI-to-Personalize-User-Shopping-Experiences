@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { type VoucherType } from "../../type/VoucherType";
+import { loadCartState } from "./cartStorage";
 
 export interface CartItem {
   variantId: number;
@@ -23,17 +24,13 @@ export interface CartState {
   voucher?: VoucherType | null;
 }
 
-const initialState: CartState = {
-  items: [],
-  totalQuantity: 0,
-  voucher: null,
-};
+const initialState: CartState = loadCartState();
 
 const cartSlice = createSlice({
   name: "cart",
   initialState,
   reducers: {
-    setCart(state, action: PayloadAction<CartState>) {
+    setCart(_, action: PayloadAction<CartState>) {
       return action.payload;
     },
 

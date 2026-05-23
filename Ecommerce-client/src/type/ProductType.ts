@@ -76,3 +76,5 @@ export interface ProductSearch {
   slug: string;
   categoryName: string;
 }
+
+export type SortType = "price_asc" | "price_desc" | "best_seller" | "newest";

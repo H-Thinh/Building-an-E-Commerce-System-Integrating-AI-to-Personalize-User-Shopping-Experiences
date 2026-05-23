@@ -41,16 +41,11 @@ const verifyToken = (req, res, next) => {
             return res.status(401).json({ message: "Chưa đăng nhập", type: "error" });
         }
         const secret = process.env.JWT_SECRET;
-        if (!token || !secret) {
+        if (!secret) {
             return res.status(401).json({ message: "Unauthorized", type: "error" });
         }
         const decoded = jwt.verify(token, secret);
-        if (decoded.role) {
-            req.account = decoded;
-        }
-        else {
-            req.user = decoded;
-        }
+        req.user = decoded;
         next();
     }
     catch (error) {

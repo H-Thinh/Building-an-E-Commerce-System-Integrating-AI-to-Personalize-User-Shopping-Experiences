@@ -10,6 +10,8 @@ import SaleForm from "../../components/sale/SaleForm";
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 
+import { Pagination } from "antd";
+
 import { SaleType } from "../../types/SaleType";
 
 import { getAllSales } from "../../api/saleApi";
@@ -21,6 +23,12 @@ function SalePage() {
 
   const [isOpenModal, setIsOpenModal] = useState(false);
 
+  const [page, setPage] = useState<number>(1);
+
+  const [totalSales, setTotalSales] = useState(0);
+
+  const limitSales = 10;
+
   const [dataSales, setDataSales] = useState<SaleType[]>([]);
 
   const [idSale, setIdSale] = useState<number | null>(null);
@@ -31,18 +39,26 @@ function SalePage() {
 
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [isLoading, setIsLoading] = useState(false);
+
   const getDataAllSales = async (search?: string) => {
     try {
-      const resSales = await getAllSales(search);
-      setDataSales(resSales.data);
+      setIsLoading(true);
+      const resSales = await getAllSales(limitSales, page, search);
+      setDataSales(resSales.data || []);
+      setTotalSales(resSales.total || 0);
     } catch (error: any) {
       showToast(error.response?.data?.message || "Lỗi", "error");
+      setDataSales([]);
+      setTotalSales(0);
+    } finally {
+      setIsLoading(false);
     }
   };
 
   useEffect(() => {
     getDataAllSales();
-  }, []);
+  }, [page]);
 
   function handleSearchSale(e: ChangeEvent<HTMLInputElement>) {
     const value = e.target.value;
@@ -52,17 +68,13 @@ function SalePage() {
       searchSale: value,
     }));
 
-    if (!value.trim()) {
-      getDataAllSales();
-      return;
-    }
-
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
 
     timeoutRef.current = setTimeout(() => {
-      getDataAllSales(value);
+      setPage(1);
+      getDataAllSales(value.trim() || undefined);
     }, 500);
   }
 
@@ -105,83 +117,45 @@ function SalePage() {
             </div>
           </div>
         </div>
-        <SaleList
-          dataSales={dataSales}
-          setIdSale={setIdSale}
-          onReloadSale={getDataAllSales}
-          setIsOpenModal={setIsOpenModal}
-        />
-        <nav className="flex flex-wrap items-center justify-between pt-4 mt-6">
-          <span className="text-sm font-normal text-text-muted-light dark:text-text-muted-dark">
-            Hiển thị{" "}
-            <span className="font-semibold text-text-light dark:text-text-dark">
-              1-5
-            </span>{" "}
-            của{" "}
-            <span className="font-semibold text-text-light dark:text-text-dark">
-              100
-            </span>
-          </span>
-          <ul className="inline-flex items-center -space-x-px">
-            <li>
-              <a
-                className="px-3 py-2 ml-0 leading-tight text-text-muted-light dark:text-text-muted-dark bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark rounded-l-lg hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                Trước
-              </a>
-            </li>
-            <li>
-              <a
-                className="px-3 py-2 leading-tight text-text-muted-light dark:text-text-muted-dark bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                1
-              </a>
-            </li>
-            <li>
-              <a
-                className="px-3 py-2 leading-tight text-text-light dark:text-text-dark bg-background-light dark:bg-background-dark border border-border-light dark:border-border-dark hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                2
-              </a>
-            </li>
-            <li>
-              <a
-                aria-current="page"
-                className="z-10 px-3 py-2 leading-tight border text-primary bg-primary/10 border-primary/50"
-                href="#"
-              >
-                3
-              </a>
-            </li>
-            <li>
-              <a
-                className="px-3 py-2 leading-tight text-text-muted-light dark:text-text-muted-dark bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                ...
-              </a>
-            </li>
-            <li>
-              <a
-                className="px-3 py-2 leading-tight text-text-muted-light dark:text-text-muted-dark bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                10
-              </a>
-            </li>
-            <li>
-              <a
-                className="px-3 py-2 leading-tight text-text-muted-light dark:text-text-muted-dark bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark rounded-r-lg hover:bg-background-light dark:hover:bg-background-dark hover:text-text-light dark:hover:text-text-dark"
-                href="#"
-              >
-                Sau
-              </a>
-            </li>
-          </ul>
-        </nav>
+        {isLoading ? (
+          <div className="p-12 text-center">
+            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"></div>
+            <p className="mt-4 text-text-muted-light dark:text-text-muted-dark">
+              Đang tải...
+            </p>
+          </div>
+        ) : dataSales.length === 0 ? (
+          <div className="p-12 text-center">
+            <p className="text-text-muted-light dark:text-text-muted-dark">
+              {inputSearch.searchSale
+                ? "Không tìm thấy sale nào"
+                : "Chưa có sale nào"}
+            </p>
+          </div>
+        ) : (
+          <>
+            <SaleList
+              dataSales={dataSales}
+              setIdSale={setIdSale}
+              onReloadSale={getDataAllSales}
+              setIsOpenModal={setIsOpenModal}
+            />
+            <div className="flex flex-col sm:flex-row items-center justify-between pt-4 mt-6">
+              <p className="text-sm text-text-muted-light dark:text-text-muted-dark mb-4 sm:mb-0">
+                Hiển thị{" "}
+                <span className="font-medium">{(page - 1) * limitSales + 1}</span>{" "}
+                - <span className="font-medium">{Math.min(page * limitSales, totalSales)}</span> trên{" "}
+                <span className="font-medium">{totalSales}</span> sale
+              </p>
+              <Pagination
+                current={page}
+                total={totalSales}
+                pageSize={limitSales}
+                onChange={(e) => setPage(e)}
+              />
+            </div>
+          </>
+        )}
       </div>
       <SaleForm
         idSale={idSale}

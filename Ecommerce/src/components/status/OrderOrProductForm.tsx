@@ -23,12 +23,14 @@ interface OrderOrProductFormProps {
   activeTypeStatus: "product" | "order";
   isOpenModal: boolean;
   setIsOpenModal: React.Dispatch<React.SetStateAction<boolean>>;
+  getDataProductOrOrderStatus: () => void;
 }
 
 function OrderOrProductForm({
   isOpenModal,
   activeTypeStatus,
   setIsOpenModal,
+  getDataProductOrOrderStatus,
 }: OrderOrProductFormProps) {
   const { showToast } = useToast();
 
@@ -38,7 +40,34 @@ function OrderOrProductForm({
 
   useEffect(() => {
     if (isOpenModal) {
+      // Set activeType TRƯỚC khi reset form
       setActiveType(activeTypeStatus);
+
+      // Reset form theo type được truyền vào
+      if (activeTypeStatus === "product") {
+        console.log("Reset form về Product Status (3 trường)");
+        setInputStatus({
+          type: "product",
+          name: "",
+          hex: "",
+          description: "",
+        });
+      } else {
+        console.log("Reset form về Order Status (7 trường)");
+        setInputStatus({
+          type: "order",
+          name: "",
+          code: "",
+          hex: "",
+          description: "",
+          is_cancelable: false,
+          is_final: false,
+          sequence: 0,
+        });
+      }
+
+      // Clear errors
+      setErrors({});
     }
   }, [isOpenModal, activeTypeStatus]);
 
@@ -106,11 +135,11 @@ function OrderOrProductForm({
           newErrors.hex = "Vui lòng chọn màu cho trạng thái đơn hàng";
         }
 
-        if (!inputStatus.code) {
-          newErrors.code = "Vui lòng nhập tên code của trạng thái đơn hàng";
+        if (inputStatus.type === "order" && !inputStatus.code) {
+          newErrors.code = "Vui lòng nhập mã code của trạng thái đơn hàng";
         }
 
-        if (!inputStatus.sequence) {
+        if (inputStatus.type === "order" && !inputStatus.sequence) {
           newErrors.sequence =
             "Vui lòng điền số thứ tự cho trạng thái đơn hàng";
         }
@@ -118,9 +147,11 @@ function OrderOrProductForm({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
+      // Tạo Order Status
       if (inputStatus.type === "order") {
         const data: CreateOrderStatus = {
           hex: inputStatus.hex,
@@ -133,8 +164,10 @@ function OrderOrProductForm({
         };
 
         const resOrder = await createOrderStatus(data);
-        console.log(resOrder);
-      } else {
+        showToast("Tạo trạng thái đơn hàng thành công!", "success");
+      }
+      // Tạo Product Status
+      else {
         const data: CreateProductStatus = {
           hex: inputStatus.hex,
           name: inputStatus.name,
@@ -142,10 +175,28 @@ function OrderOrProductForm({
         };
 
         const resProduct = await createProductStatus(data);
-        console.log(resProduct);
+        showToast("Tạo trạng thái sản phẩm thành công!", "success");
       }
+
+      setInputStatus({
+        type: "order",
+        name: "",
+        code: "",
+        hex: "",
+        description: "",
+        is_cancelable: false,
+        is_final: false,
+        sequence: 0,
+      });
+      setErrors({});
+      setIsOpenModal(false);
+      getDataProductOrOrderStatus();
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error("Lỗi tạo status:", error);
+      showToast(
+        error.response?.data?.message || "Tạo trạng thái thất bại",
+        "error",
+      );
     }
   };
 
@@ -168,7 +219,7 @@ function OrderOrProductForm({
               className="border border-border-light dark:border-border-dark font-semibold text-sm hover:bg-primary/20"
             />
             <Button
-              title="Lưu tài khoản"
+              title="Lưu trạng thái"
               icon={<FaRegSave className="text-xl" />}
               onClick={() => {
                 handleSubmitStatus();
@@ -192,12 +243,16 @@ function OrderOrProductForm({
                 type="radio"
                 defaultValue="product"
                 onClick={() => {
+                  console.log("Chuyển sang Product Status");
                   setActiveType("product");
-                  setInputStatus((prev) =>
-                    prev.type === "product"
-                      ? { type: "product", name: "", hex: "", description: "" }
-                      : { ...prev },
-                  );
+                  // Luôn reset form khi chuyển sang Product
+                  setInputStatus({
+                    type: "product",
+                    name: "",
+                    hex: "",
+                    description: "",
+                  });
+                  setErrors({});
                 }}
                 checked={activeType === "product" ? true : false}
               />
@@ -228,21 +283,20 @@ function OrderOrProductForm({
                 type="radio"
                 defaultValue="order"
                 onClick={() => {
+                  console.log("Chuyển sang Order Status");
                   setActiveType("order");
-                  setInputStatus((prev) =>
-                    prev.type === "order"
-                      ? {
-                          type: "order",
-                          name: "",
-                          code: "",
-                          hex: "",
-                          description: "",
-                          is_cancelable: false,
-                          is_final: false,
-                          sequence: 0,
-                        }
-                      : { ...prev },
-                  );
+                  // Luôn reset form khi chuyển sang Order
+                  setInputStatus({
+                    type: "order",
+                    name: "",
+                    code: "",
+                    hex: "",
+                    description: "",
+                    is_cancelable: false,
+                    is_final: false,
+                    sequence: 0,
+                  });
+                  setErrors({});
                 }}
                 checked={activeType === "order" ? true : false}
               />

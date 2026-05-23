@@ -1,25 +1,45 @@
 import { IoIosArrowDown } from "react-icons/io";
-import { useEffect, useState } from "react";
-import { FeaturedProducts, getSaleProducts } from "../../api/productApi";
 import { MdAddShoppingCart } from "react-icons/md";
-import { formatMoneyString } from "../../utils/formatPrice";
+
+import React, { useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { getProductBySlugCategory } from "../../api/categoryApi";
-import { useDispatch } from "react-redux";
+
+import { formatMoneyString } from "../../utils/formatPrice";
+
 import { addItem } from "../../redux/cart/cartSlice";
+
 import { addProductToCart } from "../../api/cartApi";
-import type { ProductType } from "../../type/ProductType";
+
+import type { ProductType, SortType } from "../../type/ProductType";
+import { Pagination } from "antd";
+import type { RootState } from "../../redux/store/store";
 
 interface CollectionsListProps {
-  collectionKey?: string;
+  totalProduct: number;
+  page: number;
+  dataProducts: ProductType[];
+  limitProduct: number;
+  sort: SortType;
+  setPage: React.Dispatch<React.SetStateAction<number>>;
+  setSort: React.Dispatch<React.SetStateAction<SortType>>;
 }
 
-function CollectionsList({ collectionKey }: CollectionsListProps) {
+function CollectionsList({
+  page,
+  sort,
+  totalProduct,
+  dataProducts,
+  limitProduct,
+  setPage,
+  setSort,
+}: CollectionsListProps) {
   const navigate = useNavigate();
 
   const dispatch = useDispatch();
-
-  const [dataProducts, setDataProducts] = useState<ProductType[]>([]);
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
 
   const [selectedSize, setSelectedSize] = useState<
     Record<number, number | null>
@@ -28,48 +48,6 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
   const [selectedColor, setSelectedColor] = useState<
     Record<number, number | null>
   >({});
-
-  const handleGetDataFeaturedProducts = async () => {
-    try {
-      const resPro = await FeaturedProducts();
-      setDataProducts(resPro.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const getDataProductBySlugCategory = async (slug: string) => {
-    try {
-      const resProducts = await getProductBySlugCategory(slug);
-      setDataProducts(resProducts.data);
-      console.log(resProducts);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const getDataSaleProducts = async () => {
-    try {
-      const resProducts = await getSaleProducts();
-      setDataProducts(resProducts.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  useEffect(() => {
-    if (!collectionKey) {
-      handleGetDataFeaturedProducts();
-      return;
-    }
-
-    if (collectionKey === "sale") {
-      getDataSaleProducts();
-      return;
-    }
-
-    getDataProductBySlugCategory(collectionKey);
-  }, [collectionKey]);
 
   const handleAddToCart = async (product: ProductType) => {
     console.log(product.variants);
@@ -106,7 +84,9 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
       }),
     );
 
-    await addProductToCart(variant.id, 1);
+    if (isAuthenticated) {
+      await addProductToCart(variant.id, 1);
+    }
   };
 
   const isNewProduct = (createdAt: string | Date, days = 7) => {
@@ -116,6 +96,13 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
     return Date.now() - created.getTime() <= days * 24 * 60 * 60 * 1000;
   };
 
+  const sortOptions = [
+    { label: "Mới nhất", value: "newest" },
+    { label: "Giá tăng dần", value: "price_asc" },
+    { label: "Giá giảm dần", value: "price_desc" },
+    { label: "Bán chạy nhất", value: "best_seller" },
+  ];
+
   return (
     <div className="flex-1">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
@@ -124,7 +111,7 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
             Tất cả sản phẩm
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Hiển thị 12 trên 145 sản phẩm
+            Hiển thị {limitProduct} trên {totalProduct} sản phẩm
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -132,11 +119,16 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
             Sắp xếp:
           </span>
           <div className="relative group">
-            <select className="appearance-none bg-white border border-slate-100 py-2.5 pl-4 pr-10 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary cursor-pointer w-48 transition-all">
-              <option>Mới nhất</option>
-              <option>Giá tăng dần</option>
-              <option>Giá giảm dần</option>
-              <option>Bán chạy nhất</option>
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as SortType);
+              }}
+              className="appearance-none bg-white border border-slate-100 py-2.5 pl-4 pr-10 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary cursor-pointer w-48 transition-all"
+            >
+              {sortOptions.map((option) => {
+                return <option value={option.value}>{option.label}</option>;
+              })}
             </select>
             <IoIosArrowDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none text-lg" />
           </div>
@@ -293,27 +285,12 @@ function CollectionsList({ collectionKey }: CollectionsListProps) {
         })}
       </div>
       <div className="mt-20 flex flex-col items-center gap-8">
-        <div className="flex items-center gap-1.5">
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center border border-slate-100 text-slate-400 hover:bg-slate-50 transition-colors">
-            <span className="material-icons text-sm">chevron_left</span>
-          </button>
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center bg-primary text-white text-xs font-bold">
-            1
-          </button>
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center border border-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
-            2
-          </button>
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center border border-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
-            3
-          </button>
-          <span className="px-2 text-slate-300">...</span>
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center border border-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors">
-            12
-          </button>
-          <button className="w-9 h-9 rounded-lg flex items-center justify-center border border-slate-100 text-slate-400 hover:bg-slate-50 transition-colors">
-            <span className="material-icons text-sm">chevron_right</span>
-          </button>
-        </div>
+        <Pagination
+          current={page}
+          total={totalProduct}
+          pageSize={limitProduct}
+          onChange={(e) => setPage(e)}
+        />
       </div>
     </div>
   );

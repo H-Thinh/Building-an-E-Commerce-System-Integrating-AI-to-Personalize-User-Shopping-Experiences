@@ -1,10 +1,13 @@
 import { useNavigate } from "react-router-dom";
+import React, { useState } from "react";
+import { useDispatch } from "react-redux";
 
 import { MdOutlineVisibility } from "react-icons/md";
-import React, { useState } from "react";
+
 import { useToast } from "../../hook/useToast";
-import { useDispatch } from "react-redux";
+
 import { loginUser } from "../../api/authApi";
+
 import { login } from "../../redux/auth/authSlice";
 
 function LoginPage() {
@@ -44,6 +47,7 @@ function LoginPage() {
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -52,14 +56,24 @@ function LoginPage() {
         password: input.password,
       };
 
+      console.log('Đang đăng nhập...');
       const resLogin = await loginUser(data);
 
+      if (!resLogin.data.isAdmin) {
+        console.warn('Tài khoản không có quyền admin');
+        showToast("Bạn không có quyền truy cập hệ thống quản trị", "error");
+        setInput({ email: "", password: "" });
+        return;
+      }
+
+      console.log('Đăng nhập thành công:', resLogin.data.email);
       dispatch(login(resLogin.data));
-      showToast(resLogin.message, resLogin.type);
+      showToast("Đăng nhập thành công!", "success");
 
       navigate("/");
-    } catch (error) {
-      showToast("Đăng nhập thất bại", "error");
+    } catch (error: any) {
+      console.error('Lỗi đăng nhập:', error);
+      showToast(error.response?.data?.message || "Đăng nhập thất bại. Vui lòng kiểm tra lại email và mật khẩu", "error");
     }
   };
 
@@ -168,36 +182,33 @@ function LoginPage() {
             </span>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <button className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-background-light dark:bg-background-dark py-3 px-4 text-center text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background-dark focus:ring-gray-500 font-display">
-            <svg
-              aria-hidden="true"
-              className="h-5 w-5"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
+        <div className="grid grid-cols-1 gap-4">
+          <button
+            onClick={() => {
+              window.location.href = `${"http://localhost:3002"}/api/admin/auths/google`;
+            }}
+            className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-background-light dark:bg-background-dark py-3 px-4 text-center text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background-dark focus:ring-gray-500 font-display"
+          >
+            <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 48 48">
               <path
-                clipRule="evenodd"
-                d="M16.403 10.232c0-.638-.057-1.255-.166-1.854H10v3.498h3.585c-.155.986-.63 1.83-1.385 2.392v2.262h2.908c1.7-1.564 2.68-3.878 2.68-6.3zm-6.403 8.168c2.34 0 4.304-0.773 5.738-2.09l-2.908-2.262c-.78.524-1.77.832-2.83.832-2.175 0-4.016-1.464-4.67-3.42H2.1v2.332C3.545 16.488 6.545 18.4 10 18.4zM4.183 11.41C3.99 10.875 3.882 10.31 3.882 9.71s0.108-1.165 0.3-1.7l-2.78-2.15C1.03 6.94 0.69 8.27 0.69 9.71c0 1.44 0.34 2.77 0.933 3.95l2.56-1.25zM10 3.95c1.272 0 2.42.438 3.325 1.304l2.585-2.585C14.304 1.25 12.34 0 10 0 6.545 0 3.545 1.912 2.1 4.86l2.78 2.15C5.984 5.414 7.825 3.95 10 3.95z"
-                fillRule="evenodd"
+                fill="#EA4335"
+                d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
               />
+              <path
+                fill="#4285F4"
+                d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+              />
+              <path fill="none" d="M0 0h48v48H0z" />
             </svg>
             Google
-          </button>
-          <button className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-background-light dark:bg-background-dark py-3 px-4 text-center text-sm font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-background-dark focus:ring-gray-500 font-display">
-            <svg
-              aria-hidden="true"
-              className="h-5 w-5"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                clipRule="evenodd"
-                d="M20 10c0-5.523-4.477-10-10-10S0 4.477 0 10c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V10h2.54V7.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V10h2.773l-.443 2.89h-2.33v6.988C16.343 19.128 20 14.991 20 10z"
-                fillRule="evenodd"
-              />
-            </svg>
-            Facebook
           </button>
         </div>
       </div>

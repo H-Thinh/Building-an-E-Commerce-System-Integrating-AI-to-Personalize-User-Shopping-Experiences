@@ -5,9 +5,7 @@ const createPointRule = async (data: CreatePointRule) =>
   await prisma.pointRule.create({ data });
 
 const getAllPointRules = async () => {
-  const pointRules = await prisma.pointRule.findMany({
-    where: { is_active: true },
-  });
+  const pointRules = await prisma.pointRule.findMany();
 
   return pointRules.map((pointRule) => {
     const { required_points, ...rest } = pointRule;
@@ -15,8 +13,16 @@ const getAllPointRules = async () => {
   });
 };
 
-const getPointRuleById = async (id: number) =>
-  await prisma.pointRule.findUnique({ where: { id } });
+const getPointRuleById = async (id: number) => {
+  return await prisma.pointRule.findUnique({
+    where: { id },
+    select: {
+      discount_type: true,
+      discount_value: true,
+      required_points: true,
+    },
+  });
+};
 
 const updatePointRuleById = async (id: number, data: UpdatePointRule) =>
   await prisma.pointRule.update({ where: { id }, data });

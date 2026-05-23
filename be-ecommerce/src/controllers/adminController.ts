@@ -2,7 +2,6 @@ import bcrypt from "bcryptjs";
 import { Request, Response } from "express";
 
 import userModel from "../models/userModel";
-import accountModel from "../models/accountModel";
 
 import accountValidation from "../validation/accountValidation";
 import {
@@ -10,20 +9,19 @@ import {
   updateUserValidation,
 } from "../validation/userValidation";
 
-import AccountType from "../types/AccountType";
 import { CreateUserType, UpdateUserType } from "../types/UserType";
 import { parseDateRange } from "../utils/parseDateRange";
 import { getPaginationParams, buildPaginatedResponse } from "../utils/paginate";
 
 const createAccount = async (req: Request, res: Response) => {
   try {
-    const { name, phone, email, password, roleId } = req.body || {};
+    const { name, phone, email, roleId } = req.body || {};
 
     const accountVali = accountValidation({
       name,
       phone,
       email,
-      password,
+      password: "12345678", // mật khẩu mặc định, không nhận từ client
       roleId,
     });
 
@@ -31,13 +29,13 @@ const createAccount = async (req: Request, res: Response) => {
       return res.status(404).json(accountVali);
     }
 
-    const emailExist = await accountModel.checkEmail(email);
+    const emailExist = await userModel.getUserByEmail(email);
 
     if (emailExist) {
       return res.status(500).json({ message: "Trùng email" });
     }
 
-    const nameExist = await accountModel.checkName(name);
+    const nameExist = await userModel.getUserByName(name);
 
     if (nameExist) {
       return res.status(500).json({ message: "Trùng name" });
@@ -45,9 +43,11 @@ const createAccount = async (req: Request, res: Response) => {
 
     const intRoleId = parseInt(roleId);
 
-    const passwordCrypto = await bcrypt.hash(String(password), 10);
+    // Mật khẩu mặc định cho nhân viên mới
+    const DEFAULT_PASSWORD = "12345678";
+    const passwordCrypto = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
-    const account = await accountModel.createAccount({
+    const account = await userModel.createUser({
       name,
       email,
       phone,
@@ -70,7 +70,7 @@ const updateAccountById = async (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
 
-    const accountExist = await accountModel.findAccountById(id);
+    const accountExist = await userModel.getUserById(id);
 
     if (!accountExist) {
       return res
@@ -83,7 +83,7 @@ const updateAccountById = async (req: Request, res: Response) => {
     const file = req.file;
 
     if (email) {
-      const emailExist = await accountModel.checkEmailExcludeId(email, id);
+      const emailExist = await userModel.checkEmailExcludeId(email, id);
 
       if (emailExist) {
         return res.status(400).json({ message: "Trùng email", type: "error" });
@@ -91,14 +91,14 @@ const updateAccountById = async (req: Request, res: Response) => {
     }
 
     if (name) {
-      const nameExist = await accountModel.checkNameExcludeId(name, id);
+      const nameExist = await userModel.checkNameExcludeId(name, id);
 
       if (nameExist) {
         return res.status(400).json({ message: "Trùng name", type: "error" });
       }
     }
 
-    const dataUpdate: Partial<AccountType> = {};
+    const dataUpdate: Partial<UpdateUserType> = {};
 
     if (file) dataUpdate.avatar = file.path;
     if (name !== undefined) dataUpdate.name = name;
@@ -114,7 +114,7 @@ const updateAccountById = async (req: Request, res: Response) => {
         .json({ message: "Không có dữ liệu để cập nhật", type: "error" });
     }
 
-    const account = await accountModel.updateAccountById(id, dataUpdate);
+    const account = await userModel.updateUserById(id, dataUpdate);
 
     res.status(200).json({
       message: "Cập nhật tài khoản thành công",
@@ -131,16 +131,16 @@ const deleteAccountById = async (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
 
-    const accountExist = await accountModel.findAccountById(id);
+    const accountExist = await userModel.getUserById(id);
     if (!accountExist) {
       return res
         .status(404)
         .json({ message: "User không tồn tại", type: "error" });
     }
 
-    await accountModel.deleteAccountById(id);
+    await userModel.deleteUserById(id);
 
-    const remainingAccounts = await accountModel.getAccounts();
+    const remainingAccounts = await userModel.getAllAdmins();
 
     res.status(200).json({
       message: "Xóa tài khoản thành công",
@@ -158,7 +158,7 @@ const getAccounts = async (req: Request, res: Response) => {
     const { page, limit, skip } = getPaginationParams(req.query);
     const search = req.query.search as string | undefined;
 
-    const { data, total } = await accountModel.getAccounts(search, skip, limit);
+    const { data, total } = await userModel.getAllAdmins(search, skip, limit);
 
     res.status(200).json({
       message: "Lấy dữ liệu tài khoản thành công",
@@ -173,12 +173,15 @@ const getAccounts = async (req: Request, res: Response) => {
 
 const createUser = async (req: Request, res: Response) => {
   try {
-    const { name, email, password, phone, address, avatar } = req.body || {};
+    const { name, email, phone, address, avatar } = req.body || {};
+
+    // Mật khẩu mặc định cho khách hàng mới tạo bởi admin
+    const DEFAULT_PASSWORD = "12345678";
 
     const userData: CreateUserType = {
       name,
       email,
-      password,
+      password: DEFAULT_PASSWORD,
       phone,
       address,
       avatar,
@@ -205,7 +208,7 @@ const createUser = async (req: Request, res: Response) => {
         .json({ message: "Name đã tồn tại", type: "error" });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
     userData.password = hashedPassword;
 
     const user = await userModel.createUser(userData);
@@ -441,10 +444,7 @@ const toggleAccountActive = async (req: Request, res: Response) => {
       return;
     }
 
-    const account = await accountModel.toggleAccountActive(
-      Number(id),
-      isActive,
-    );
+    const account = await userModel.toggleUserActive(Number(id), isActive);
 
     res.status(200).json({
       message: isActive

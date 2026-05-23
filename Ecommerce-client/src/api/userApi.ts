@@ -25,3 +25,13 @@ export const getInfoUser = async () => {
   const res = await axios.get("/users/");
   return res.data;
 };
+
+export const getPointHistory = async () => {
+  const res = await axios.get("/users/");
+  return res.data; // pointHistory đã có trong response
+};
+
+export const resendVerifyEmail = async () => {
+  const res = await axios.post("/users/resend-verify-email");
+  return res.data;
+};

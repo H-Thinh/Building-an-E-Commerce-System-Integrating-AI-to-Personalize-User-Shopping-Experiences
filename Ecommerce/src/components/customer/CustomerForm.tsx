@@ -81,6 +81,7 @@ function CustomerForm({
       setIsOpenModal(false);
       onReloadCustomer();
       setInputUser({ address: "", email: "", name: "", phone: "" });
+      showToast("Tạo khách hàng thành công", "success");
     } catch (error: any) {
       showToast(error.response?.data?.message || "Lỗi", "error");
     }

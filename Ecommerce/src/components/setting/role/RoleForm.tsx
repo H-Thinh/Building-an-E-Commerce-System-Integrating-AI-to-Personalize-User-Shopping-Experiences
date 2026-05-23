@@ -1,20 +1,24 @@
 import { Modal, Switch } from "antd";
+
 import React, { useEffect, useState } from "react";
+
 import Header from "../../common/Header";
 import Button from "../../common/Button";
+
 import { FaRegSave } from "react-icons/fa";
+
 import { getAllPermissionGroup } from "../../../api/permissionApi";
+import { addRole, getRoleById, updateRoleById } from "../../../api/roleApi";
+
 import { useToast } from "../../../hook/useToast";
+
 import { PermissionGroupWithPermissions } from "../../../types/PermissionGroupType";
-import { MdInventory } from "react-icons/md";
-import { createRole } from "../../../types/RoleType";
-import {
-  addRole,
-  getRoleById,
-  getStatusPermissionGroupByRoleId,
-} from "../../../api/roleApi";
+
+import { CreateRole, UpdateRole } from "../../../types/RoleType";
+
 import {
   iconForPermissionGroup,
+  getPermissionGroupIcon,
   PermissionGroupKey,
 } from "../../../utils/icon/IconPermissionGroup";
 
@@ -23,6 +27,7 @@ interface RoleFormProps {
   isShowModalRole: boolean;
   setIdRole: React.Dispatch<React.SetStateAction<number | null>>;
   setIsShowModalRole: React.Dispatch<React.SetStateAction<boolean>>;
+  getDataAllRoles: () => void;
 }
 
 function RoleForm({
@@ -30,6 +35,7 @@ function RoleForm({
   setIdRole,
   isShowModalRole,
   setIsShowModalRole,
+  getDataAllRoles,
 }: RoleFormProps) {
   const { showToast } = useToast();
 
@@ -37,24 +43,27 @@ function RoleForm({
     Partial<Record<keyof typeof input, string>>
   >({});
 
-  const [input, setInput] = useState<createRole>({
+  const [originalInput, setOriginalInput] = useState<CreateRole | null>(null);
+
+  const [input, setInput] = useState<CreateRole>({
     description: "",
     name: "",
     permissions: [],
   });
 
-  const [statusPermissionGroup, setStatusPermissionGroup] = useState<
-    { permissionGroupId: number; is_enabled: boolean }[]
-  >([]);
-
   const [dataPermissionGroup, setDataPermissionGroup] = useState<
     PermissionGroupWithPermissions[]
   >([]);
 
+  function handleCloseModal() {
+    setIsShowModalRole(false);
+    setIdRole(null);
+    getDataAllRoles();
+  }
+
   const getDataAllPermissionGroups = async () => {
     try {
       const resPermissionGroup = await getAllPermissionGroup();
-      showToast(resPermissionGroup.message, resPermissionGroup.type);
       setDataPermissionGroup(
         resPermissionGroup.data.map((item: PermissionGroupWithPermissions) => ({
           ...item,
@@ -69,42 +78,56 @@ function RoleForm({
     }
   };
 
+  function buildUpdateRole(data: CreateRole): UpdateRole | null {
+    const payload: UpdateRole = {};
+    let hasChange = false;
+
+    if (data.name !== undefined && data.name !== originalInput?.name) {
+      payload.name = data.name;
+      hasChange = true;
+    }
+
+    if (
+      data.description !== undefined &&
+      data.description !== originalInput?.description
+    ) {
+      payload.description = data.description;
+      hasChange = true;
+    }
+
+    const isSamePermissions =
+      originalInput &&
+      data.permissions.length === originalInput.permissions.length &&
+      data.permissions.every((id) => originalInput.permissions.includes(id));
+
+    if (!isSamePermissions) {
+      payload.permissions = data.permissions;
+      hasChange = true;
+    }
+
+    return hasChange ? payload : null;
+  }
+
   const getDataRoleById = async (id: number) => {
     try {
       const resRole = await getRoleById(id);
-      const statusPermissionGroup = await getStatusPermissionGroupByRoleId(id);
 
-      showToast(resRole.message, resRole.type);
-      setStatusPermissionGroup(statusPermissionGroup.data);
-      setInput({
+      const data: CreateRole = {
         name: resRole.data.name,
         description: resRole.data.description,
         permissions: resRole.data.permissions,
-      });
+      };
+
+      setInput(data);
+      setOriginalInput(data);
     } catch (error: any) {
-      showToast(
-        error.response?.data?.message || "Tạo nhóm quyền thất bại",
-        "error",
-      );
+      showToast(error.response?.data?.message || "Lỗi", "error");
     }
   };
 
   useEffect(() => {
     getDataAllPermissionGroups();
   }, []);
-
-  useEffect(() => {
-    if (!statusPermissionGroup.length) return;
-
-    setDataPermissionGroup((prev) =>
-      prev.map((item) => ({
-        ...item,
-        checked:
-          statusPermissionGroup.find((s) => s.permissionGroupId === item.id)
-            ?.is_enabled ?? false,
-      })),
-    );
-  }, [statusPermissionGroup]);
 
   useEffect(() => {
     if (idRole === null) return;
@@ -146,29 +169,44 @@ function RoleForm({
         newErrors.description = "Vui lòng nhập mô tả cho vai trò";
       }
 
-      if (input.permissions.length === 0) {
-        newErrors.permissions = "Vui lòng chọn quyền cho vai trò";
-      }
-
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
-      const data: createRole = {
+      setErrors({});
+
+      const data: CreateRole = {
         name: input.name,
         description: input.description,
         permissions: input.permissions,
       };
 
       if (idRole) {
+        const payload = buildUpdateRole(data);
+
+        if (!payload) {
+          showToast("Không có thay đổi nào để cập nhật", "warning");
+          return;
+        }
+        console.log('Đang cập nhật vai trò:', idRole);
+        const resRole = await updateRoleById(idRole, payload);
+        console.log('Cập nhật vai trò thành công:', resRole);
+        showToast("Cập nhật vai trò thành công!", "success");
+        setOriginalInput(input);
       } else {
+        console.log('Đang tạo vai trò mới...');
         const resRole = await addRole(data);
-        showToast(resRole.message, resRole.type);
+        console.log('Tạo vai trò thành công:', resRole);
+        showToast("Tạo vai trò thành công!", "success");
       }
+
+      handleCloseModal();
     } catch (error: any) {
+      console.error('Lỗi vai trò:', error);
       showToast(
-        error.response?.data?.message || "Tạo nhóm quyền thất bại",
+        error.response?.data?.message || "Thao tác thất bại",
         "error",
       );
     }
@@ -177,8 +215,8 @@ function RoleForm({
   return (
     <Modal
       open={isShowModalRole}
-      onCancel={() => setIsShowModalRole(false)}
-      footer={[]}
+      onCancel={handleCloseModal}
+      footer={null}
       width="auto"
       closable={false}
     >
@@ -190,18 +228,13 @@ function RoleForm({
             <>
               <Button
                 title="Hủy"
-                onClick={() => {
-                  setIsShowModalRole(false);
-                  setIdRole(null);
-                }}
+                onClick={handleCloseModal}
                 className="border border-border-light dark:border-border-dark font-semibold text-sm hover:bg-primary/20"
               />
               <Button
-                title="Lưu quyền"
+                title={`${idRole ? "Cập nhật" : "Lưu"} vai trò`}
                 icon={<FaRegSave className="text-xl" />}
-                onClick={() => {
-                  handleSubmitRole();
-                }}
+                onClick={handleSubmitRole}
               />
             </>
           }
@@ -240,42 +273,6 @@ function RoleForm({
                 </div>
               </div>
             </div>
-            <div className="bg-card-light dark:bg-card-dark rounded-xl border border-border-light dark:border-border-dark p-6 shadow-sm">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">
-                  Người dùng (5)
-                </h3>
-                <a
-                  className="text-xs font-medium text-primary hover:underline"
-                  href="#"
-                >
-                  Xem tất cả
-                </a>
-              </div>
-              <div className="flex items-center -space-x-3">
-                <div className="w-10 h-10 rounded-full border-2 border-card-light dark:border-card-dark bg-gray-200 flex items-center justify-center text-gray-500 font-bold">
-                  JD
-                </div>
-                <div className="w-10 h-10 rounded-full border-2 border-card-light dark:border-card-dark bg-blue-200 flex items-center justify-center text-blue-500 font-bold">
-                  AS
-                </div>
-                <div className="w-10 h-10 rounded-full border-2 border-card-light dark:border-card-dark bg-green-200 flex items-center justify-center text-green-500 font-bold">
-                  MR
-                </div>
-                <div className="w-10 h-10 rounded-full border-2 border-card-light dark:border-card-dark bg-background-light dark:bg-background-dark flex items-center justify-center text-xs font-medium text-text-muted-light">
-                  +2
-                </div>
-              </div>
-              <div className="mt-4 p-3 bg-primary/10 rounded-lg flex gap-3 items-start">
-                <span className="material-symbols-outlined text-success text-lg mt-0.5">
-                  info
-                </span>
-                <p className="text-xs text-text-muted-light dark:text-text-muted-dark leading-relaxed">
-                  Thay đổi quyền hạn sẽ cập nhật ngay lập tức cho tất cả 5 người
-                  dùng thuộc vai trò này.
-                </p>
-              </div>
-            </div>
           </div>
           <div className="xl:col-span-8">
             <div className="bg-card-light dark:bg-card-dark rounded-xl border border-border-light dark:border-border-dark shadow-sm">
@@ -283,8 +280,7 @@ function RoleForm({
                 {errors.permissions}
               </p>
               {dataPermissionGroup.map((perGroup) => {
-                const Icon =
-                  iconForPermissionGroup[perGroup.name as PermissionGroupKey];
+                const Icon = getPermissionGroupIcon(perGroup.name);
                 const permissions = perGroup.permissions.map((per) => {
                   return (
                     <label

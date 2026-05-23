@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const permissionModel_1 = __importDefault(require("../models/permissionModel"));
+const paginate_1 = require("../utils/paginate");
 const createPermission = async (req, res) => {
     try {
         const { name, description, groupId, label } = req.body || {};
@@ -31,12 +32,13 @@ const createPermission = async (req, res) => {
 };
 const getPermissions = async (req, res) => {
     try {
+        const { page, limit, skip } = (0, paginate_1.getPaginationParams)(req.query);
         const search = req.query.search;
-        const permissions = await permissionModel_1.default.getPermissions(search);
+        const { data, total } = await permissionModel_1.default.getPermissions(search, skip, limit);
         res.status(200).json({
             message: "Lấy dữ liệu các quyền thành công",
-            data: permissions,
             type: "success",
+            ...(0, paginate_1.buildPaginatedResponse)(data, total, page, limit),
         });
     }
     catch (error) {

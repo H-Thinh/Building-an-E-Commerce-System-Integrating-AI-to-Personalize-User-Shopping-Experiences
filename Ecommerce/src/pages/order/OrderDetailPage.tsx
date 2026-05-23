@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { getOrderById, updateOrderStatusById } from "../../api/orderApi";
+import { getOrderById, updateOrderStatusById, confirmCodPaymentAndDelivery } from "../../api/orderApi";
 
 import { OrderDetailType, PaymentStatus } from "../../types/OrderType";
 
@@ -29,9 +29,11 @@ import OrderCancelForm from "../../components/order/OrderCancelForm";
 import { confirmCodPaymentReceived } from "../../api/paymentApi";
 import { useSelector } from "react-redux";
 import { RootState } from "../../redux/auth/authStore";
+import { useToast } from "../../hook/useToast";
 
 function OrderDetailPage() {
   const { orderId } = useParams();
+  const { showToast } = useToast();
 
   const account = useSelector((state: RootState) => state.auth.user);
 
@@ -41,6 +43,10 @@ function OrderDetailPage() {
 
   const [dataOrderDetail, setDataOrderDetail] =
     useState<OrderDetailType | null>(null);
+
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
 
   const handeGetOrderDetail = async (orderId: number) => {
     try {
@@ -91,24 +97,30 @@ function OrderDetailPage() {
 
   const progressPercent = ((currentIndex + 1) / steps.length) * 100;
 
-  const paymentStatusConfig: Record<PaymentStatus, { label: string }> = {
+  const paymentStatusConfig: Record<PaymentStatus, { label: string; color: string }> = {
     pending: {
       label: "Chờ thanh toán",
+      color: "bg-yellow-500/10 text-yellow-600 dark:text-yellow-500",
     },
     processing: {
       label: "Đang xử lý",
+      color: "bg-blue-500/10 text-blue-600 dark:text-blue-500",
     },
     success: {
       label: "Thành công",
+      color: "bg-green-500/10 text-green-600 dark:text-green-500",
     },
     failed: {
       label: "Thất bại",
+      color: "bg-red-500/10 text-red-600 dark:text-red-500",
     },
     partially_refunded: {
       label: "Đã hoàn tiền 1 phần",
+      color: "bg-orange-500/10 text-orange-600 dark:text-orange-500",
     },
     refunded: {
       label: "Đã hoàn tiền",
+      color: "bg-purple-500/10 text-purple-600 dark:text-purple-500",
     },
   };
 
@@ -154,10 +166,31 @@ function OrderDetailPage() {
 
   const handleToggleOrderStatus = async (orderId: number) => {
     try {
+      setIsUpdatingStatus(true);
       await updateOrderStatusById(orderId);
-      handeGetOrderDetail(Number(orderId));
-    } catch (error) {
-      console.log(error);
+      await handeGetOrderDetail(Number(orderId));
+      showToast("Cập nhật trạng thái đơn hàng thành công", "success");
+    } catch (error: any) {
+      console.error("❌ Update order status error:", error);
+      const errorMessage = error.response?.data?.message || "Có lỗi xảy ra khi cập nhật trạng thái";
+      showToast(errorMessage, "error");
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleConfirmCodPayment = async (orderId: number) => {
+    try {
+      setIsConfirmingPayment(true);
+      await confirmCodPaymentAndDelivery(orderId);
+      await handeGetOrderDetail(Number(orderId));
+      showToast("Đã xác nhận thanh toán COD và hoàn thành đơn hàng", "success");
+    } catch (error: any) {
+      console.error("❌ Confirm COD payment error:", error);
+      const errorMessage = error.response?.data?.message || "Có lỗi xảy ra khi xác nhận thanh toán";
+      showToast(errorMessage, "error");
+    } finally {
+      setIsConfirmingPayment(false);
     }
   };
 
@@ -165,7 +198,7 @@ function OrderDetailPage() {
     try {
       if (!account) return;
 
-      await confirmCodPaymentReceived(id, account.accountId);
+      await confirmCodPaymentReceived(id, account.userId);
       handeGetOrderDetail(Number(orderId));
     } catch (error) {
       console.log(error);
@@ -400,7 +433,7 @@ function OrderDetailPage() {
                   <span>-{formatMoneyString(String(voucherDiscount))}đ</span>
                 </div>
                 <div className="flex justify-between text-sm text-red-500">
-                  <span>Voucher giảm giá:</span>
+                  <span>Điểm giảm giá:</span>
                   <span>
                     -{formatMoneyString(String(dataOrderDetail.pointDiscount))}đ
                   </span>
@@ -411,22 +444,44 @@ function OrderDetailPage() {
                     {formatMoneyString(String(dataOrderDetail.totalPrice))}đ
                   </span>
                 </div>
-                <div className="mt-4 p-2 bg-green-500/10 text-green-600 dark:text-green-500 rounded text-center text-xs font-bold uppercase tracking-widest">
-                  (
-                  {
-                    paymentStatusConfig[
-                      dataOrderDetail.payment.status as PaymentStatus
-                    ].label
-                  }
-                  )
+                
+                {/* Payment Method & Status */}
+                <div className="mt-4 space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Phương thức:</span>
+                    <span className="font-medium">
+                      {dataOrderDetail.payment?.method?.code ?? "COD"}
+                    </span>
+                  </div>
+                  {dataOrderDetail.payment ? (
+                    <div className={`p-2 rounded text-center text-xs font-bold uppercase tracking-widest ${
+                      paymentStatusConfig[dataOrderDetail.payment.status as PaymentStatus]?.color ?? "bg-yellow-500/10 text-yellow-600"
+                    }`}>
+                      {paymentStatusConfig[dataOrderDetail.payment.status as PaymentStatus]?.label ?? "Chờ thanh toán"}
+                    </div>
+                  ) : (
+                    <div className="p-2 rounded text-center text-xs font-bold uppercase tracking-widest bg-yellow-500/10 text-yellow-600 dark:text-yellow-500">
+                      Chờ thanh toán
+                    </div>
+                  )}
+                  
+                  {/* VNPAY Payment Warning */}
+                  {dataOrderDetail.payment?.method?.code === "VNPAY" && 
+                   dataOrderDetail.payment?.status !== "success" && (
+                    <div className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
+                      <p className="text-xs text-yellow-700 dark:text-yellow-300 font-medium">
+                        ⚠️ Khách hàng chưa thanh toán VNPAY. Không thể cập nhật trạng thái đơn hàng.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           </div>
           <div className="col-span-4">
             <div className="flex flex-col sm:flex-row items-center gap-3 justify-end">
-              {dataOrderDetail.status.isCancelable ||
-              dataOrderDetail.status.code === "SHIPPING" ? (
+              {/* Nút hủy đơn */}
+              {dataOrderDetail.status.isCancelable ? (
                 <button
                   onClick={() => setIsShowCancel(true)}
                   className="px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-200 dark:border-red-900/30 text-red-500 text-sm font-bold hover:bg-red-50 dark:hover:bg-red-900/10 transition-all flex items-center gap-2"
@@ -434,44 +489,62 @@ function OrderDetailPage() {
                   <MdOutlineCancel className="text-lg" />
                   Hủy đơn
                 </button>
-              ) : (
-                <></>
-              )}
-              {dataOrderDetail.status.isFinal ? (
-                <></>
-              ) : (
-                <button
-                  onClick={() => {
-                    handleToggleOrderStatus(dataOrderDetail.id);
-                  }}
-                  className="flex items-center gap-2 bg-primary px-6 py-3 rounded-lg text-slate-900 font-bold hover:shadow-lg hover:shadow-primary/20 transition-all border-none outline-none group"
-                >
-                  <span>
-                    {
-                      orderStatusCOnfig[
-                        dataOrderDetail.status.code as CancelableStatus
-                      ].label
-                    }
-                  </span>
-                  <IoArrowForwardOutline className="text-xl group-hover:translate-x-1 transition-transform" />
-                </button>
-              )}
+              ) : null}
 
+              {/* Nút xác nhận đã nhận tiền COD
+                  Chỉ hiển thị khi:
+                  - Khách đã xác nhận nhận hàng (DELIVERED)
+                  - Phương thức thanh toán là COD
+                  - Payment chưa được xác nhận (status = pending)
+              */}
               {dataOrderDetail.status.code === "DELIVERED" &&
-              dataOrderDetail.payment.status === "pending" &&
-              dataOrderDetail.payment.method.code === "COD" ? (
+               (dataOrderDetail.payment?.method?.code === "COD" || !dataOrderDetail.payment) &&
+               dataOrderDetail.payment?.status !== "success" ? (
                 <button
-                  onClick={() =>
-                    handleConfirmPayment(dataOrderDetail.payment.id)
-                  }
-                  className="flex items-center gap-2 bg-primary px-6 py-3 rounded-lg text-slate-900 font-bold hover:shadow-lg hover:shadow-primary/20 transition-all border-none outline-none group"
+                  onClick={() => handleConfirmCodPayment(dataOrderDetail.id)}
+                  disabled={isConfirmingPayment}
+                  className="flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-green-400 px-6 py-3 rounded-lg text-white font-bold hover:shadow-lg transition-all border-none outline-none"
                 >
                   <MdPayments className="text-lg" />
-                  Đã nhận tiền
+                  {isConfirmingPayment ? "Đang xử lý..." : "Xác nhận đã nhận tiền COD"}
                 </button>
-              ) : (
-                <></>
-              )}
+              ) : null}
+
+              {/* Nút cập nhật trạng thái đơn hàng (PENDING → CONFIRMED → PROCESSING → SHIPPING) */}
+              {!dataOrderDetail.status.isFinal &&
+               dataOrderDetail.status.code !== "DELIVERED" &&
+               dataOrderDetail.status.code !== "SHIPPING" ? (
+                <button
+                  onClick={() => handleToggleOrderStatus(dataOrderDetail.id)}
+                  disabled={isUpdatingStatus}
+                  className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-primary/50 px-6 py-3 rounded-lg text-slate-900 font-bold hover:shadow-lg hover:shadow-primary/20 transition-all border-none outline-none group"
+                >
+                  <span>
+                    {isUpdatingStatus
+                      ? "Đang cập nhật..."
+                      : orderStatusCOnfig[dataOrderDetail.status.code as CancelableStatus]?.label || "Cập nhật trạng thái"}
+                  </span>
+                  {!isUpdatingStatus && (
+                    <IoArrowForwardOutline className="text-xl group-hover:translate-x-1 transition-transform" />
+                  )}
+                </button>
+              ) : null}
+
+              {/* Nút giao hàng cho ship (SHIPPING) — chỉ cập nhật trạng thái, không xác nhận tiền */}
+              {dataOrderDetail.status.code === "SHIPPING" ? (
+                <button
+                  onClick={() => handleToggleOrderStatus(dataOrderDetail.id)}
+                  disabled={isUpdatingStatus}
+                  className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:bg-primary/50 px-6 py-3 rounded-lg text-slate-900 font-bold hover:shadow-lg hover:shadow-primary/20 transition-all border-none outline-none group"
+                >
+                  <span>
+                    {isUpdatingStatus ? "Đang cập nhật..." : "Đã giao hàng"}
+                  </span>
+                  {!isUpdatingStatus && (
+                    <IoArrowForwardOutline className="text-xl group-hover:translate-x-1 transition-transform" />
+                  )}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

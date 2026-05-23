@@ -1,28 +1,18 @@
 import { Request, Response } from "express";
 import authModel from "../models/authModel";
 import jwt from "jsonwebtoken";
-import { AuthenticatedRequest } from "../types/express";
+import { AuthenticatedRequest } from "../types/express.d";
 import userModel from "../models/userModel";
 
-function createJWTAccount(accountId: number, username: string, role: string) {
-  const JWT_SECRET = process.env.JWT_SECRET;
-
-  if (!JWT_SECRET) {
-    throw new Error("JWT_SECRET is not defined");
-  }
-
-  const token = jwt.sign({ accountId, username, role }, JWT_SECRET, {
-    expiresIn: "1h",
-  });
-  return token;
-}
-
-function createJWTUser(
+function createJWT(
   userId: number,
   username: string,
+  email: string,
   avatar: string,
   points: number,
-  email: string,
+  isAdmin: boolean,
+  role?: string,
+  permissions?: string[],
 ) {
   const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -30,17 +20,23 @@ function createJWTUser(
     throw new Error("JWT_SECRET is not defined");
   }
 
-  const token = jwt.sign(
-    { userId, username, avatar, points, email },
-    JWT_SECRET,
-    {
-      expiresIn: "1h",
-    },
-  );
+  const payload = {
+    userId,
+    username,
+    email,
+    avatar,
+    points,
+    isAdmin,
+    ...(isAdmin && { role, permissions }),
+  };
+
+  const token = jwt.sign(payload, JWT_SECRET, {
+    expiresIn: "10h",
+  });
   return token;
 }
 
-const loginUser = async (req: Request, res: Response) => {
+const login = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body || {};
 
@@ -50,60 +46,21 @@ const loginUser = async (req: Request, res: Response) => {
       });
     }
 
-    const checkLogin = await authModel.loginUser({ email, password });
+    const checkLogin = await authModel.login({ email, password });
 
     if (!checkLogin.success) {
       return res.status(401).json(checkLogin.errors);
     }
 
-    const token = createJWTUser(
+    const token = createJWT(
       checkLogin.id,
       checkLogin.username,
-      checkLogin.avatar ?? "",
-      checkLogin.points,
       checkLogin.email,
-    );
-
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 15 * 60 * 60 * 1000,
-    });
-
-    return res.status(200).json({
-      message: "Đăng nhập thành công",
-      data: checkLogin,
-      type: "success",
-    });
-  } catch (error) {
-    console.error("Login error:", error);
-    return res.status(500).json({
-      message: "Lỗi server",
-    });
-  }
-};
-
-const loginAccount = async (req: Request, res: Response) => {
-  try {
-    const { email, password } = req.body || {};
-
-    if (!email || !password) {
-      return res.status(400).json({
-        message: "Email và mật khẩu là bắt buộc",
-      });
-    }
-
-    const checkLogin = await authModel.loginAccount({ email, password });
-
-    if (!checkLogin.success) {
-      return res.status(401).json(checkLogin);
-    }
-
-    const token = createJWTAccount(
-      checkLogin.id,
-      checkLogin.username,
+      checkLogin.avatar,
+      checkLogin.points,
+      checkLogin.isAdmin,
       checkLogin.role,
+      checkLogin.permissions,
     );
 
     res.cookie("token", token, {
@@ -138,22 +95,7 @@ const logout = (req: Request, res: Response) => {
     .json({ message: "Đăng xuất thành công", type: "success" });
 };
 
-const getInfoAccount = async (req: Request, res: Response) => {
-  try {
-    const account = (req as AuthenticatedRequest).account!;
-
-    res.status(200).json({
-      message: "Lấy thông tin thành công",
-      data: account,
-      type: "success",
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Lỗi server", type: "error" });
-  }
-};
-
-const getInfoUser = async (req: Request, res: Response) => {
+const getInfo = async (req: Request, res: Response) => {
   try {
     const user = (req as AuthenticatedRequest).user!;
 
@@ -216,21 +158,34 @@ const verifyEmail = async (req: Request, res: Response) => {
 
 const googleCallback = (req: Request, res: Response) => {
   try {
-    const user = (req as AuthenticatedRequest).user!;
+    console.log("🔍 Google Callback - Start");
+    // Passport returns Prisma User, need to cast
+    const prismaUser = (req as any).user as any;
 
-    if (!user) {
+    console.log(
+      "🔍 Google Callback - User:",
+      prismaUser ? "Found" : "Not found",
+    );
+
+    if (!prismaUser) {
+      console.error("❌ Google Callback - No user in request");
       return res.redirect(
         `${process.env.CLIENT_URL}/login?error=google_failed`,
       );
     }
 
-    const token = createJWTUser(
-      user.id,
-      user.name,
-      user.avatar ?? "",
-      user.points,
-      user.email,
+    console.log("🔍 Google Callback - Creating JWT for user:", prismaUser.id);
+
+    const token = createJWT(
+      prismaUser.id,
+      prismaUser.name,
+      prismaUser.email,
+      prismaUser.avatar ?? "",
+      prismaUser.points,
+      !!prismaUser.roleId,
     );
+
+    console.log("✅ Google Callback - JWT created");
 
     res.cookie("token", token, {
       httpOnly: true,
@@ -239,40 +194,41 @@ const googleCallback = (req: Request, res: Response) => {
       maxAge: 15 * 60 * 60 * 1000,
     });
 
-    // Redirect về frontend kèm thông tin user qua query string
     const params = new URLSearchParams({
-      id: String(user.id),
-      username: user.name,
-      avatar: user.avatar ?? "",
-      points: String(user.points),
-      email: user.email,
+      id: String(prismaUser.id),
+      username: prismaUser.name,
+      avatar: prismaUser.avatar ?? "",
+      points: String(prismaUser.points),
+      email: prismaUser.email,
     });
 
-    return res.redirect(
-      `${process.env.CLIENT_URL}/login/callback?${params.toString()}`,
-    );
+    const redirectUrl = `${process.env.CLIENT_URL}/login/callback?${params.toString()}`;
+    console.log("✅ Google Callback - Redirecting to:", redirectUrl);
+
+    return res.redirect(redirectUrl);
   } catch (error) {
-    console.error("Google callback error:", error);
+    console.error("❌ Google callback error:", error);
     return res.redirect(`${process.env.CLIENT_URL}/login?error=server_error`);
   }
 };
 
 const googleRegisterCallback = (req: Request, res: Response) => {
   try {
-    const user = (req as AuthenticatedRequest).user!;
+    const prismaUser = (req as any).user as any;
 
-    if (!user) {
+    if (!prismaUser) {
       return res.redirect(
         `${process.env.CLIENT_URL}/register?error=google_failed`,
       );
     }
 
-    const token = createJWTUser(
-      user.id,
-      user.name,
-      user.avatar ?? "",
-      user.points,
-      user.email,
+    const token = createJWT(
+      prismaUser.id,
+      prismaUser.name,
+      prismaUser.email,
+      prismaUser.avatar ?? "",
+      prismaUser.points,
+      !!prismaUser.roleId,
     );
 
     res.cookie("token", token, {
@@ -282,13 +238,12 @@ const googleRegisterCallback = (req: Request, res: Response) => {
       maxAge: 15 * 60 * 60 * 1000,
     });
 
-    // Redirect về frontend register success page kèm thông tin user qua query string
     const params = new URLSearchParams({
-      id: String(user.id),
-      username: user.name,
-      avatar: user.avatar ?? "",
-      points: String(user.points),
-      email: user.email,
+      id: String(prismaUser.id),
+      username: prismaUser.name,
+      avatar: prismaUser.avatar ?? "",
+      points: String(prismaUser.points),
+      email: prismaUser.email,
       message: "register_success",
     });
 
@@ -297,27 +252,40 @@ const googleRegisterCallback = (req: Request, res: Response) => {
     );
   } catch (error) {
     console.error("Google register callback error:", error);
-    return res.redirect(`${process.env.CLIENT_URL}/register?error=server_error`);
+    return res.redirect(
+      `${process.env.CLIENT_URL}/register?error=server_error`,
+    );
   }
 };
 
 const googleAdminCallback = async (req: Request, res: Response) => {
   try {
-    const user = (req as AuthenticatedRequest).user!;
+    const prismaUser = (req as any).user as any;
 
-    if (!user) {
+    if (!prismaUser) {
       return res.redirect(
-        `${process.env.CLIENT_URL}/login?error=google_failed`,
+        `${process.env.ADMIN_CLIENT_URL || process.env.CLIENT_URL}/login?error=google_failed`,
       );
     }
 
-    // Check if user has admin role or permission
-    // For now, we'll allow any Google user to login as admin
-    // In production, you should check against Account table with admin roles
-    const token = createJWTAccount(
-      user.id,
-      user.name,
-      "admin", // Default role for Google admin login
+    // Check if user has admin role
+    if (!prismaUser.roleId) {
+      return res.redirect(
+        `${process.env.ADMIN_CLIENT_URL || process.env.CLIENT_URL}/login?error=not_admin`,
+      );
+    }
+
+    // Fetch role info
+    const userWithRole = await userModel.getUserById(prismaUser.id);
+
+    const token = createJWT(
+      prismaUser.id,
+      prismaUser.name,
+      prismaUser.email,
+      prismaUser.avatar ?? "",
+      prismaUser.points,
+      true,
+      userWithRole?.role?.name_role,
     );
 
     res.cookie("token", token, {
@@ -327,12 +295,11 @@ const googleAdminCallback = async (req: Request, res: Response) => {
       maxAge: 15 * 60 * 60 * 1000,
     });
 
-    // Redirect about admin frontend kèm thông tin account qua query string
     const params = new URLSearchParams({
-      id: String(user.id),
-      username: user.name,
-      role: "admin",
-      email: user.email,
+      id: String(prismaUser.id),
+      username: prismaUser.name,
+      role: userWithRole?.role?.name_role || "admin",
+      email: prismaUser.email,
     });
 
     return res.redirect(
@@ -347,12 +314,10 @@ const googleAdminCallback = async (req: Request, res: Response) => {
 };
 
 const authController = {
+  login,
   logout,
-  loginUser,
+  getInfo,
   verifyEmail,
-  getInfoUser,
-  loginAccount,
-  getInfoAccount,
   googleCallback,
   googleRegisterCallback,
   googleAdminCallback,

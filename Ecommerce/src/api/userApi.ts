@@ -5,8 +5,14 @@ export const createUser = async (formData: FormData) => {
   return res.data;
 };
 
-export const getAllUsers = async () => {
-  const res = await axios.get("/admins/users/");
+export const getAllUsers = async (limit?: number, page?: number, search?: string) => {
+  const res = await axios.get("/admins/users/", {
+    params: {
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
+    },
+  });
   return res.data;
 };
 

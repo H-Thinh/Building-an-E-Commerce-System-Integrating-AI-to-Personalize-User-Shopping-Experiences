@@ -102,7 +102,7 @@ function PayPage() {
             }}
             className="bg-primary text-white font-bold py-3 px-6 rounded hover:bg-green-600 transition-colors shadow-lg shadow-primary/20"
           >
-            Hoàn tất đặt hàng
+            Đặt hàng
           </button>
         </div>
       </div>

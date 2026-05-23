@@ -6,6 +6,19 @@ export const createEmployee = async (data: CreateEmployee) => {
   return res.data;
 };
 
+export const getEmployeeById = async (id: number) => {
+  const res = await axios.get(`/admins/${id}`);
+  return res.data;
+};
+
+export const updateEmployee = async (
+  id: number,
+  data: { name?: string; email?: string; phone?: string; roleId?: number; password?: string },
+) => {
+  const res = await axios.put(`/admins/${id}`, data);
+  return res.data;
+};
+
 export const toggleAccountActive = async (
   id: number,
   data: { isActive: boolean },

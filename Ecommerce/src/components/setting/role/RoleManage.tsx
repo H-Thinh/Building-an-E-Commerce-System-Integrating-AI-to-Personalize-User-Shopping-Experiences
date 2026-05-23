@@ -5,12 +5,19 @@ import ButtonIconDelete from "../../common/ButtonIconDelete";
 import ButtonIconEdit from "../../common/ButtonIconEdit";
 
 import { IoMdAdd } from "react-icons/io";
+
 import RoleForm from "./RoleForm";
+
 import { getRole } from "../../../types/RoleType";
+
 import { useToast } from "../../../hook/useToast";
+import { useConfirmDialog } from "../../../hook/useConfirmDialog";
+
 import { deleteRoleById, getAllRole } from "../../../api/roleApi";
 
 function RoleManage() {
+  const { showConfirm, ConfirmDialogComponent } = useConfirmDialog();
+
   const [isShowModalRole, setIsShowModalRole] = useState(false);
 
   const [dataRole, setDataRole] = useState<getRole[]>([]);
@@ -19,10 +26,9 @@ function RoleManage() {
 
   const [idRole, setIdRole] = useState<number | null>(null);
 
-  const getDataALlRoles = async () => {
+  const getDataAllRoles = async () => {
     try {
       const resRole = await getAllRole();
-      // showToast(resRole.message, resRole.type);
       setDataRole(resRole.data);
     } catch (error: any) {
       showToast(
@@ -32,18 +38,24 @@ function RoleManage() {
     }
   };
 
-  const handleDeleteRole = async (id: number) => {
-    try {
-      const resRole = await deleteRoleById(id);
-      showToast(resRole.message, resRole.type);
-      setDataRole(resRole.data);
-    } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
-    }
+  const handleDeleteRole = (id: number) => {
+    showConfirm({
+      type: "delete",
+      itemName: "Bạn có xác nhận xóa vai trò này?",
+      onConfirm: async () => {
+        try {
+          const resRole = await deleteRoleById(id);
+          showToast(resRole.message, resRole.type);
+          setDataRole(resRole.data);
+        } catch (error: any) {
+          showToast(error.response?.data?.message || "Lỗi", "error");
+        }
+      },
+    });
   };
 
   useEffect(() => {
-    getDataALlRoles();
+    getDataAllRoles();
   }, []);
 
   return (
@@ -103,11 +115,13 @@ function RoleManage() {
           </tbody>
         </table>
       </div>
+      {ConfirmDialogComponent}
       <RoleForm
         idRole={idRole}
         setIdRole={setIdRole}
         isShowModalRole={isShowModalRole}
         setIsShowModalRole={setIsShowModalRole}
+        getDataAllRoles={getDataAllRoles}
       />
     </section>
   );

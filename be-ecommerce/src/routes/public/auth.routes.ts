@@ -6,15 +6,14 @@ import passport from "../../config/passport.config";
 
 const router = Router();
 
-router.post("/login", authLimiter, authController.loginUser);
+router.post("/login", authLimiter, authController.login);
 
 router.post("/logout", authController.logout);
 
-router.get("/me", verifyToken, authController.getInfoUser);
+router.get("/me", verifyToken, authController.getInfo);
 
 router.get("/verify-email", verifyEmailLimiter, authController.verifyEmail);
 
-// Google OAuth
 router.get(
   "/google",
   passport.authenticate("google", { scope: ["profile", "email"], session: false }),
@@ -26,7 +25,6 @@ router.get(
   authController.googleCallback,
 );
 
-// Google OAuth Register
 router.get(
   "/google/register",
   passport.authenticate("google", { scope: ["profile", "email"], session: false }),

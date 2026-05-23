@@ -5,21 +5,26 @@ import passport from "../../config/passport.config";
 
 const router = Router();
 
-router.post("/login", authController.loginAccount);
+router.post("/login", authController.login);
 
 router.post("/logout", authController.logout);
 
-router.get("/me", verifyToken, authController.getInfoAccount);
+router.get("/me", verifyToken, authController.getInfo);
 
-// Google OAuth for Admin
 router.get(
   "/google",
-  passport.authenticate("google", { scope: ["profile", "email"], session: false }),
+  passport.authenticate("google", {
+    scope: ["profile", "email"],
+    session: false,
+  }),
 );
 
 router.get(
   "/google/callback",
-  passport.authenticate("google", { failureRedirect: `${process.env.CLIENT_URL}/login?error=google_failed`, session: false }),
+  passport.authenticate("google", {
+    failureRedirect: `${process.env.CLIENT_URL}/login?error=google_failed`,
+    session: false,
+  }),
   authController.googleAdminCallback,
 );
 

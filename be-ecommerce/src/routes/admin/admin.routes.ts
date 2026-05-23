@@ -1,11 +1,7 @@
 import { Router } from "express";
-
 import adminController from "../../controllers/adminController";
-
-import { checkRole } from "../../middlewares/checkRole";
-
 import verifyToken from "../../middlewares/verifyToken";
-
+import { checkPermission } from "../../middlewares/checkPermission";
 import {
   uploadAvatarAccount,
   uploadAvatarUser,
@@ -13,19 +9,25 @@ import {
 
 const router = Router();
 
-router.get("/", verifyToken, adminController.getAccounts);
+// ── Nhân viên (employee) ──────────────────────────────────────
+router.get(
+  "/",
+  verifyToken,
+  checkPermission("employee.view"),
+  adminController.getAccounts,
+);
 
 router.post(
   "/",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("employee.create"),
   adminController.createAccount,
 );
 
 router.put(
   "/:id",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("employee.update"),
   uploadAvatarAccount.single("avatarAccount"),
   adminController.updateAccountById,
 );
@@ -33,31 +35,55 @@ router.put(
 router.delete(
   "/:id",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("employee.delete"),
   adminController.deleteAccountById,
 );
 
-router.patch("/:id/active", verifyToken, adminController.toggleAccountActive);
+router.patch(
+  "/:id/active",
+  verifyToken,
+  checkPermission("employee.toggle_active"),
+  adminController.toggleAccountActive,
+);
 
-//users
-router.get("/users/search", verifyToken, adminController.searchUser);
-
-router.get("/users/count", verifyToken, adminController.getTotalUsers);
+// ── Khách hàng (customer) ─────────────────────────────────────
+router.get(
+  "/users/search",
+  verifyToken,
+  checkPermission("customer.view"),
+  adminController.searchUser,
+);
+router.get(
+  "/users/count",
+  verifyToken,
+  checkPermission("customer.view"),
+  adminController.getTotalUsers,
+);
+router.get(
+  "/users/",
+  verifyToken,
+  checkPermission("customer.view"),
+  adminController.getAllUsers,
+);
+router.get(
+  "/users/:id",
+  verifyToken,
+  checkPermission("customer.view"),
+  adminController.getUserById,
+);
 
 router.post(
   "/users/",
   verifyToken,
+  checkPermission("employee.create"),
   uploadAvatarUser.single("avatarUser"),
   adminController.createUser,
 );
 
-router.get("/users/", verifyToken, adminController.getAllUsers);
-
-router.get("/users/:id", verifyToken, adminController.getUserById);
-
 router.put(
   "/users/:id",
   verifyToken,
+  checkPermission("customer.update"),
   uploadAvatarUser.single("avatarUser"),
   adminController.updateUserById,
 );
@@ -65,9 +91,15 @@ router.put(
 router.patch(
   "/users/:id/active",
   verifyToken,
+  checkPermission("customer.toggle_active"),
   adminController.toggleUserActive,
 );
 
-router.delete("/users/:id", verifyToken, adminController.deleteUserById);
+router.delete(
+  "/users/:id",
+  verifyToken,
+  checkPermission("customer.delete"),
+  adminController.deleteUserById,
+);
 
 export default router;

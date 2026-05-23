@@ -95,16 +95,16 @@ const getFeaturedProducts = async (skip = 0, take = 10, filters, sort) => {
         PrismaClient_1.default.product.findMany({
             where: {
                 price: { gte: minPrice ?? 0, lte: maxPrice ?? 999999999 },
-                ...(color || size
-                    ? {
-                        variants: {
-                            some: {
-                                ...(color && { colorId: color }),
-                                ...(size && { sizeId: size }),
-                            },
-                        },
-                    }
-                    : {}),
+                // Chỉ lấy sản phẩm có ít nhất 1 variant đã có cả màu lẫn size
+                variants: {
+                    some: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                        ...(color && { colorId: color }),
+                        ...(size && { sizeId: size }),
+                    },
+                },
+                NOT: { status: { name: "Ngừng kinh doanh" } },
             },
             skip,
             take,
@@ -118,7 +118,12 @@ const getFeaturedProducts = async (skip = 0, take = 10, filters, sort) => {
                 createdAt: true,
                 category: { select: { name_category: true } },
                 variants: {
-                    where: { colorId: { equals: color }, sizeId: { equals: size } },
+                    where: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                        ...(color && { colorId: color }),
+                        ...(size && { sizeId: size }),
+                    },
                     select: {
                         id: true,
                         image_url: true,
@@ -136,7 +141,17 @@ const getFeaturedProducts = async (skip = 0, take = 10, filters, sort) => {
             },
             orderBy,
         }),
-        PrismaClient_1.default.product.count(),
+        PrismaClient_1.default.product.count({
+            where: {
+                variants: {
+                    some: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                    },
+                },
+                NOT: { status: { name: "Ngừng kinh doanh" } },
+            },
+        }),
     ]);
     return {
         data: products.map((pro) => {
@@ -204,7 +219,10 @@ const getProductBySlug = async (slug) => {
             description: true,
             image_url: true,
             price: true,
-            reviews: { select: { rating: true, user: true, comment: true } },
+            reviews: {
+                where: { status: "APPROVED" },
+                select: { rating: true, user: true, comment: true, images: true, createdAt: true },
+            },
             variants: {
                 select: {
                     id: true,
@@ -222,8 +240,19 @@ const getProductBySlug = async (slug) => {
         throw new Error("Không có sản phẩm này!");
     }
     const productImages = (0, parseImageJson_1.parseImageJson)(product.image_url);
-    const variantImages = product.variants.flatMap((v) => v.image_url);
-    const mergedImages = Array.from(new Set([...productImages, ...variantImages]));
+    // Chỉ lấy 1 ảnh đại diện cho mỗi màu (variant có sizeId nhỏ nhất)
+    // Tránh trùng lặp ảnh khi 1 màu có nhiều size
+    const sortedVariants = [...product.variants].sort((a, b) => (a.size?.id ?? 0) - (b.size?.id ?? 0));
+    const seenColorIds = new Set();
+    const uniqueVariantImages = [];
+    for (const v of sortedVariants) {
+        const colorId = v.color?.id ?? 0;
+        if (v.image_url && !seenColorIds.has(colorId)) {
+            seenColorIds.add(colorId);
+            uniqueVariantImages.push(v.image_url);
+        }
+    }
+    const mergedImages = Array.from(new Set([...productImages, ...uniqueVariantImages]));
     const colorMap = new Map();
     product.variants.forEach((v) => {
         if (!colorMap.has(v.color?.id || 0)) {
@@ -264,12 +293,24 @@ const getProductBySlug = async (slug) => {
         sizes,
         sale: product.sale,
         ratingSummary,
-        reviews: product.reviews.map(({ user, comment, ...rest }) => ({
-            ...rest,
-            username: user.name,
-            avatar: user.avatar,
-            content: comment,
-        })),
+        // Chỉ trả về đánh giá đã được duyệt (APPROVED)
+        reviews: product.reviews.map(({ user, comment, images, createdAt, ...rest }) => {
+            let parsedImages = [];
+            try {
+                parsedImages = images ? JSON.parse(images) : [];
+            }
+            catch {
+                parsedImages = [];
+            }
+            return {
+                ...rest,
+                username: user.name,
+                avatar: user.avatar,
+                content: comment,
+                images: parsedImages,
+                createdAt,
+            };
+        }),
         countStock: product._count.variants,
     };
 };
@@ -284,16 +325,16 @@ const getSaleProducts = async (skip = 0, take = 10, filters, sort) => {
             where: {
                 sale: { isNot: null },
                 price: { gte: minPrice ?? 0, lte: maxPrice ?? 999999999 },
-                ...(color || size
-                    ? {
-                        variants: {
-                            some: {
-                                ...(color && { colorId: color }),
-                                ...(size && { sizeId: size }),
-                            },
-                        },
-                    }
-                    : {}),
+                // Chỉ lấy sản phẩm có ít nhất 1 variant đã có cả màu lẫn size
+                variants: {
+                    some: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                        ...(color && { colorId: color }),
+                        ...(size && { sizeId: size }),
+                    },
+                },
+                NOT: { status: { name: "Ngừng kinh doanh" } },
             },
             select: {
                 id: true,
@@ -305,6 +346,12 @@ const getSaleProducts = async (skip = 0, take = 10, filters, sort) => {
                 createdAt: true,
                 category: { select: { name_category: true } },
                 variants: {
+                    where: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                        ...(color && { colorId: color }),
+                        ...(size && { sizeId: size }),
+                    },
                     select: {
                         id: true,
                         image_url: true,
@@ -324,6 +371,13 @@ const getSaleProducts = async (skip = 0, take = 10, filters, sort) => {
         PrismaClient_1.default.product.count({
             where: {
                 sale: { isNot: null },
+                variants: {
+                    some: {
+                        colorId: { not: null },
+                        sizeId: { not: null },
+                    },
+                },
+                NOT: { status: { name: "Ngừng kinh doanh" } },
             },
         }),
     ]);
@@ -403,6 +457,8 @@ const createProductVariant = async (data) => await PrismaClient_1.default.$trans
     const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
     const statuses = await tx.productStatus.findMany();
     const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+    console.log('Available statuses:', Object.keys(statusMap));
+    console.log('Sum stock:', sumStock);
     let newStatusId;
     if (sumStock === 0) {
         newStatusId = statusMap["Tạm hết hàng"];
@@ -413,8 +469,20 @@ const createProductVariant = async (data) => await PrismaClient_1.default.$trans
     else {
         newStatusId = statusMap["Còn hàng"];
     }
+    // Nếu không tìm thấy status phù hợp, sử dụng status đầu tiên hoặc giữ nguyên status hiện tại
     if (!newStatusId) {
-        throw new Error("Product status not configured correctly");
+        console.warn('Product status not found, using fallback');
+        if (statuses.length > 0) {
+            newStatusId = statuses[0].id;
+            console.log('Using first available status:', statuses[0].name);
+        }
+        else if (product.statusId) {
+            newStatusId = product.statusId;
+            console.log('Keeping current status');
+        }
+        else {
+            throw new Error("Product status not configured correctly. Please create product statuses: 'Tạm hết hàng', 'Sắp hết hàng', 'Còn hàng'");
+        }
     }
     await tx.product.update({
         where: { id: product.id },
@@ -422,14 +490,45 @@ const createProductVariant = async (data) => await PrismaClient_1.default.$trans
     });
     return variant;
 });
-const updateProductVariantById = async (id, data) => await PrismaClient_1.default.productVariant.update({
-    where: { id },
-    data,
-    include: {
-        color: true,
-        size: true,
-        product: true,
-    },
+const updateProductVariantById = async (id, data) => await PrismaClient_1.default.$transaction(async (tx) => {
+    const variant = await tx.productVariant.update({
+        where: { id },
+        data,
+        include: {
+            color: true,
+            size: true,
+            product: true,
+        },
+    });
+    // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+    const product = await tx.product.findUnique({
+        where: { id: variant.productId },
+        include: { variants: true },
+    });
+    if (product) {
+        const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+        const statuses = await tx.productStatus.findMany();
+        const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+        console.log('Update variant - Sum stock:', sumStock);
+        let newStatusId;
+        if (sumStock === 0) {
+            newStatusId = statusMap["Tạm hết hàng"];
+        }
+        else if (sumStock < 50) {
+            newStatusId = statusMap["Sắp hết hàng"];
+        }
+        else {
+            newStatusId = statusMap["Còn hàng"];
+        }
+        if (newStatusId && newStatusId !== product.statusId) {
+            await tx.product.update({
+                where: { id: product.id },
+                data: { statusId: newStatusId },
+            });
+            console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+        }
+    }
+    return variant;
 });
 const deleteProductVariantById = async (id) => await PrismaClient_1.default.productVariant.delete({
     where: { id },
@@ -462,53 +561,93 @@ const updateProductStatusById = async (id, statusId) => {
     await PrismaClient_1.default.product.update({ where: { id }, data: { statusId } });
 };
 const decreaseStockProductById = async (variantId, quantity) => {
-    return await PrismaClient_1.default.productVariant.update({
-        where: { id: variantId },
-        data: {
-            stock: {
-                decrement: quantity,
+    return await PrismaClient_1.default.$transaction(async (tx) => {
+        const variant = await tx.productVariant.update({
+            where: { id: variantId },
+            data: {
+                stock: {
+                    decrement: quantity,
+                },
+                sold: {
+                    increment: quantity,
+                },
             },
-            sold: {
-                increment: quantity,
-            },
-        },
+        });
+        // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+        const product = await tx.product.findUnique({
+            where: { id: variant.productId },
+            include: { variants: true },
+        });
+        if (product) {
+            const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+            const statuses = await tx.productStatus.findMany();
+            const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+            console.log('Decrease stock - Sum stock:', sumStock);
+            let newStatusId;
+            if (sumStock === 0) {
+                newStatusId = statusMap["Tạm hết hàng"];
+            }
+            else if (sumStock < 50) {
+                newStatusId = statusMap["Sắp hết hàng"];
+            }
+            else {
+                newStatusId = statusMap["Còn hàng"];
+            }
+            if (newStatusId && newStatusId !== product.statusId) {
+                await tx.product.update({
+                    where: { id: product.id },
+                    data: { statusId: newStatusId },
+                });
+                console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+            }
+        }
+        return variant;
     });
 };
 const increaseStockProductById = async (variantId, quantity) => {
-    return await PrismaClient_1.default.productVariant.update({
-        where: { id: variantId },
-        data: {
-            stock: {
-                increment: quantity,
+    return await PrismaClient_1.default.$transaction(async (tx) => {
+        const variant = await tx.productVariant.update({
+            where: { id: variantId },
+            data: {
+                stock: {
+                    increment: quantity,
+                },
+                sold: {
+                    decrement: quantity,
+                },
             },
-            sold: {
-                decrement: quantity,
-            },
-        },
+        });
+        // Cập nhật trạng thái sản phẩm dựa trên tổng stock
+        const product = await tx.product.findUnique({
+            where: { id: variant.productId },
+            include: { variants: true },
+        });
+        if (product) {
+            const sumStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
+            const statuses = await tx.productStatus.findMany();
+            const statusMap = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+            console.log('Increase stock - Sum stock:', sumStock);
+            let newStatusId;
+            if (sumStock === 0) {
+                newStatusId = statusMap["Tạm hết hàng"];
+            }
+            else if (sumStock < 50) {
+                newStatusId = statusMap["Sắp hết hàng"];
+            }
+            else {
+                newStatusId = statusMap["Còn hàng"];
+            }
+            if (newStatusId && newStatusId !== product.statusId) {
+                await tx.product.update({
+                    where: { id: product.id },
+                    data: { statusId: newStatusId },
+                });
+                console.log('Product status updated to:', statuses.find(s => s.id === newStatusId)?.name);
+            }
+        }
+        return variant;
     });
 };
-const createProductView = async (userId, productId) => await PrismaClient_1.default.productView.upsert({
-    where: {
-        userId_productId: {
-            userId,
-            productId,
-        },
-    },
-    update: {
-        viewedAt: new Date(),
-        viewCount: { increment: 1 },
-    },
-    create: {
-        userId,
-        productId,
-    },
-});
-const getAllProductViewByUserId = async (userId) => await PrismaClient_1.default.productView.findMany({
-    where: { userId },
-    include: { product: true },
-    orderBy: { viewedAt: "desc" },
-    take: 20,
-});
 const searchProduct = async (keyword) => {
     const products = await PrismaClient_1.default.product.findMany({
         where: {
@@ -521,18 +660,46 @@ const searchProduct = async (keyword) => {
             name_product: true,
             image_url: true,
             price: true,
+            sale: { select: { discount_type: true, discount_value: true } },
             category: { select: { name_category: true } },
             slug: true,
+            variants: {
+                select: {
+                    id: true,
+                    stock: true,
+                    image_url: true,
+                    color: { select: { id: true, name_color: true, hex: true } },
+                    size: { select: { id: true, Symbol: true } },
+                },
+            },
         },
     });
     return products.map((product) => {
+        const basePrice = Number(product.price);
+        let finalPrice = basePrice;
+        if (product.sale) {
+            if (product.sale.discount_type === "percent") {
+                finalPrice = basePrice * (1 - Number(product.sale.discount_value) / 100);
+            }
+            else {
+                finalPrice = basePrice - Number(product.sale.discount_value);
+            }
+        }
         return {
             id: product.id,
             name: product.name_product,
             image_url: (0, parseImageJson_1.parseImageJson)(product.image_url),
-            price: product.price,
+            price: basePrice,
+            finalPrice: Math.max(0, finalPrice),
             slug: product.slug,
             categoryName: product.category?.name_category,
+            variants: product.variants.map((v) => ({
+                id: v.id,
+                stock: v.stock,
+                image_url: v.image_url,
+                color: v.color,
+                size: v.size,
+            })),
         };
     });
 };
@@ -543,7 +710,6 @@ const productModel = {
     getProductById,
     getSaleProducts,
     getProductBySlug,
-    createProductView,
     updateProductById,
     deleteProductById,
     getProductVariants,
@@ -555,6 +721,5 @@ const productModel = {
     deleteProductVariantById,
     decreaseStockProductById,
     increaseStockProductById,
-    getAllProductViewByUserId,
 };
 exports.default = productModel;

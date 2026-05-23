@@ -12,6 +12,7 @@ const createUser = async (data: CreateUserType) =>
       address: true,
       points: true,
       avatar: true,
+      roleId: true,
       is_active: true,
       is_verifyEmail: true,
       createdAt: true,
@@ -20,7 +21,10 @@ const createUser = async (data: CreateUserType) =>
   });
 
 const getAllUsers = async (search?: string, skip = 0, take = 10) => {
-  const where = search ? { name: { contains: search } } : {};
+  const where = {
+    role: { name_role: "User" }, // Only customers
+    ...(search && { name: { contains: search } }),
+  };
 
   const [users, total] = await Promise.all([
     prisma.user.findMany({
@@ -56,6 +60,46 @@ const getAllUsers = async (search?: string, skip = 0, take = 10) => {
   };
 };
 
+const getAllAdmins = async (search?: string, skip = 0, take = 10) => {
+  const where = {
+    role: {
+      name_role: {
+        notIn: ["Admin", "User"],
+      },
+    },
+    ...(search && { name: { contains: search } }),
+  };
+
+  const [admins, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      skip,
+      take,
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        phone: true,
+        avatar: true,
+        is_active: true,
+        createdAt: true,
+        updatedAt: true,
+        role: { select: { name_role: true } },
+      },
+    }),
+    prisma.user.count({ where }),
+  ]);
+
+  return {
+    data: admins.map(({ role, is_active, ...rest }) => ({
+      ...rest,
+      nameRole: role?.name_role,
+      isActive: is_active,
+    })),
+    total,
+  };
+};
+
 const getUserById = async (id: number) =>
   await prisma.user.findUnique({
     where: { id },
@@ -67,9 +111,16 @@ const getUserById = async (id: number) =>
       address: true,
       points: true,
       avatar: true,
+      roleId: true,
       is_active: true,
       pointHistory: true,
       is_verifyEmail: true,
+      role: {
+        select: {
+          id: true,
+          name_role: true,
+        },
+      },
     },
   });
 
@@ -85,6 +136,7 @@ const getUserByEmail = async (email: string) =>
       address: true,
       points: true,
       avatar: true,
+      roleId: true,
       is_active: true,
       is_verifyEmail: true,
       createdAt: true,
@@ -104,6 +156,7 @@ const getUserByName = async (name: string) =>
       address: true,
       points: true,
       avatar: true,
+      roleId: true,
       is_active: true,
       is_verifyEmail: true,
       createdAt: true,
@@ -123,6 +176,7 @@ const updateUserById = async (id: number, data: UpdateUserType) => {
         email: data.email,
         name: data.name,
         phone: data.phone,
+        roleId: data.roleId,
         ...(incrementPoints !== 0 && {
           points: { increment: incrementPoints },
         }),
@@ -135,6 +189,7 @@ const updateUserById = async (id: number, data: UpdateUserType) => {
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
       },
     });
 
@@ -175,6 +230,9 @@ const updateUserPoints = async (id: number, points: number) =>
 const checkNameExcludeId = async (name: string, id: number) =>
   await prisma.user.findFirst({ where: { name, NOT: { id } } });
 
+const checkEmailExcludeId = async (email: string, id: number) =>
+  await prisma.user.findFirst({ where: { email, NOT: { id } } });
+
 const searchUser = async (nameUser: string) =>
   await prisma.user.findMany({
     where: { name: { contains: nameUser } },
@@ -187,6 +245,7 @@ const searchUser = async (nameUser: string) =>
       address: true,
       points: true,
       avatar: true,
+      roleId: true,
       is_active: true,
       is_verifyEmail: true,
       createdAt: true,
@@ -198,6 +257,7 @@ const getTotalUsers = async (startDate: Date, endDate: Date) => {
   const result = await prisma.user.aggregate({
     _count: true,
     where: {
+      roleId: null, // Only count customers
       createdAt: {
         gte: startDate,
         lte: endDate,
@@ -230,6 +290,7 @@ const userModel = {
   createUser,
   searchUser,
   getAllUsers,
+  getAllAdmins,
   getUserById,
   getTotalUsers,
   getUserByName,
@@ -240,6 +301,7 @@ const userModel = {
   toggleUserActive,
   updateUserPoints,
   checkNameExcludeId,
+  checkEmailExcludeId,
 };
 
 export default userModel;

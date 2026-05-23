@@ -32,11 +32,8 @@ const addProductToCart = async (req, res) => {
         if (!userId) {
             return res.status(401).json({ message: "Vui lòng đăng nhập" });
         }
-        // Get or create cart
-        let cart = await cartModel_1.default.findCartByUserId(userId);
-        if (!cart) {
-            cart = await cartModel_1.default.createCart(userId);
-        }
+        // Get or create cart (atomic operation, no race condition)
+        const cart = await cartModel_1.default.findOrCreateCart(userId);
         const variantId = Number(req.params.variantId);
         const quantity = Number(req.query.quantity);
         if (!variantId || !quantity) {

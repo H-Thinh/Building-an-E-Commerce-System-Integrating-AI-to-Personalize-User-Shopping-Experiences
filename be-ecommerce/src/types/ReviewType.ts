@@ -3,7 +3,7 @@ export interface CreateReviewType {
   rating: number;
   comment: string;
   orderItemId: number;
-  images: string;
+  images: string | null;
   productId: number;
 }
 

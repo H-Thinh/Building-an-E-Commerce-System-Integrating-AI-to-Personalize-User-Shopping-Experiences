@@ -4,6 +4,90 @@ import { reviewValidation, updateReviewValidation } from "../validation/reviewVa
 import { CreateReviewType, UpdateReviewType } from "../types/ReviewType";
 import { AuthenticatedRequest } from "../types/express";
 import { getPaginationParams, buildPaginatedResponse } from "../utils/paginate";
+import prisma from "../PrismaClient";
+
+const getOrderItemForReview = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as AuthenticatedRequest).user?.userId;
+    const { orderItemId } = req.params;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Vui lòng đăng nhập" });
+    }
+
+    if (!orderItemId) {
+      return res.status(400).json({ message: "Thiếu orderItemId" });
+    }
+
+    // Kiểm tra orderItem có thuộc về user này không
+    const orderItem = await prisma.orderItem.findFirst({
+      where: {
+        id: Number(orderItemId),
+        order: { userId: userId }
+      },
+      include: {
+        variant: {
+          include: {
+            product: { select: { id: true, name_product: true } },
+            color: { select: { name_color: true } },
+            size: { select: { Symbol: true } }
+          }
+        },
+        order: {
+          select: { 
+            id: true,
+            status: { select: { code: true } }
+          }
+        },
+        reviews: {
+          select: { id: true }
+        }
+      }
+    });
+
+    if (!orderItem) {
+      return res.status(404).json({ message: "Không tìm thấy sản phẩm trong đơn hàng" });
+    }
+
+    // Kiểm tra đơn hàng đã DELIVERED chưa
+    if (orderItem.order.status.code !== "DELIVERED") {
+      return res.status(400).json({ message: "Chỉ có thể đánh giá sản phẩm khi đơn hàng đã được giao" });
+    }
+
+    // Kiểm tra đã review chưa
+    if (orderItem.reviews) {
+      return res.status(400).json({ message: "Bạn đã đánh giá sản phẩm này rồi" });
+    }
+
+    const reviewData = {
+      orderItemId: orderItem.id,
+      productId: orderItem.variant.product.id,
+      productName: orderItem.variant.product.name_product,
+      variantInfo: {
+        color: orderItem.variant.color?.name_color,
+        size: orderItem.variant.size?.Symbol,
+        image: orderItem.variant.image_url
+      },
+      quantity: orderItem.quantity,
+      price: orderItem.price
+    };
+
+    console.log('✅ Order item for review retrieved:', {
+      orderItemId,
+      productId: reviewData.productId,
+      userId
+    });
+
+    return res.status(200).json({
+      message: "Lấy thông tin sản phẩm thành công",
+      data: reviewData
+    });
+
+  } catch (error) {
+    console.error('❌ Get order item for review error:', error);
+    return res.status(500).json({ message: "Lỗi server" });
+  }
+};
 
 const createReview = async (req: Request, res: Response) => {
   try {
@@ -20,46 +104,53 @@ const createReview = async (req: Request, res: Response) => {
     }
 
     const files = req.files as Express.Multer.File[];
+    let image_urls: string[] = [];
+    
     if (files && files.length > 0) {
-      const image_urls = files.map((file) => file.path);
+      image_urls = files.map((file) => file.path);
+    }
 
-      const reviewData: CreateReviewType = {
-        userId,
-        rating: parseInt(rating),
-        comment,
-        orderItemId: parseInt(orderItemId),
-        productId: parseInt(productId),
-        images: JSON.stringify(image_urls),
-      };
+    const reviewData: CreateReviewType = {
+      userId,
+      rating: parseInt(rating),
+      comment,
+      orderItemId: parseInt(orderItemId),
+      productId: parseInt(productId),
+      images: image_urls.length > 0 ? JSON.stringify(image_urls) : null,
+    };
 
-      const errors = reviewValidation(reviewData);
-      if (Object.keys(errors).length > 0) {
-        return res
-          .status(400)
-          .json({ message: "Dữ liệu không hợp lệ", errors });
-      }
-
-      const existingReview = await reviewModel.checkReview(
-        userId,
-        Number(orderItemId),
-      );
-      if (existingReview) {
-        return res
-          .status(400)
-          .json({ message: "Bạn đã đánh giá sản phẩm này rồi" });
-      }
-
-      const review = await reviewModel.createReview(reviewData);
-      return res
-        .status(201)
-        .json({ message: "Tạo đánh giá thành công", data: review });
-    } else {
+    const errors = reviewValidation(reviewData);
+    if (Object.keys(errors).length > 0) {
       return res
         .status(400)
-        .json({ message: "Vui lòng tải lên ít nhất một hình ảnh" });
+        .json({ message: "Dữ liệu không hợp lệ", errors });
     }
+
+    const existingReview = await reviewModel.checkReview(
+      userId,
+      Number(orderItemId),
+    );
+    if (existingReview) {
+      return res
+        .status(400)
+        .json({ message: "Bạn đã đánh giá sản phẩm này rồi" });
+    }
+
+    const review = await reviewModel.createReview(reviewData);
+    
+    console.log('✅ Review created successfully:', {
+      userId,
+      orderItemId,
+      productId,
+      rating,
+      hasImages: image_urls.length > 0
+    });
+    
+    return res
+      .status(201)
+      .json({ message: "Tạo đánh giá thành công", data: review });
   } catch (error) {
-    console.error(error);
+    console.error('❌ Create review error:', error);
     return res.status(500).json({ message: "Lỗi server" });
   }
 };
@@ -123,7 +214,7 @@ const getReviewsByProductId = async (req: Request, res: Response) => {
 
 const getMyReviews = async (req: Request, res: Response) => {
   try {
-    const userId = (req as AuthenticatedRequest).user?.id;
+    const userId = (req as AuthenticatedRequest).user?.userId;
 
     if (!userId) {
       return res.status(401).json({ message: "Vui lòng đăng nhập" });
@@ -197,7 +288,7 @@ const updateReviewById = async (req: Request, res: Response) => {
 const approveReview = async (req: Request, res: Response) => {
   try {
     const id = parseInt(req.params.id);
-    const adminId = (req as AuthenticatedRequest).user?.id;
+    const adminId = (req as AuthenticatedRequest).user?.userId;
 
     if (!id) {
       return res.status(400).json({ message: "ID đánh giá không hợp lệ" });
@@ -319,6 +410,7 @@ const replyToReview = async (req: Request, res: Response) => {
 const reviewController = {
   getMyReviews,
   createReview,
+  getOrderItemForReview,
   replyToReview,
   getAllReviews,
   getReviewById,

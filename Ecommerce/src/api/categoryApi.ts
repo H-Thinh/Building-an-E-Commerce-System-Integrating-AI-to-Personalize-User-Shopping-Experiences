@@ -5,10 +5,12 @@ export const createCategory = async (formData: FormData) => {
   return res.data;
 };
 
-export const getAllCategory = async (search?: string) => {
+export const getAllCategory = async (limit?: number, page?: number, search?: string) => {
   const res = await axios.get("/categories", {
     params: {
-      search: search || undefined,
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
     },
   });
   return res.data;

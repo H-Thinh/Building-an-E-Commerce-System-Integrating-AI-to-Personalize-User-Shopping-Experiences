@@ -6,6 +6,8 @@ interface PointRuleBase {
 
 export interface CreatePointRule extends PointRuleBase {}
 
+export interface UpdatePointRule extends Partial<PointRuleBase> {}
+
 export interface PointRuleType extends PointRuleBase {
   is_active: boolean;
   id: number;

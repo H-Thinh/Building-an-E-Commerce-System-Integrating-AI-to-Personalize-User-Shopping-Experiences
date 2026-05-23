@@ -1,4 +1,4 @@
-import { Route, Routes, useNavigate } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { useEffect } from "react";
 
 import "./App.css";
@@ -18,8 +18,6 @@ function App() {
 
   // const { showToast } = useToast();
 
-  const navigate = useNavigate();
-
   const getInfoUser = async () => {
     try {
       const [resUser, resCart] = await Promise.all([
@@ -30,8 +28,8 @@ function App() {
       dispatch(login(resUser.data));
       dispatch(setCart(resCart.data));
     } catch (error) {
-      // showToast("Vui lòng đăng nhập", "error");
-      navigate("/login");
+      // Guest flow: keep using local cart and public pages.
+      console.log(error);
     }
   };
 

@@ -3,10 +3,16 @@ interface EmployeeBase {
   email: string;
   phone: string;
   roleId: number;
-  password: number;
 }
 
 export interface CreateEmployee extends EmployeeBase {}
+
+export interface UpdateEmployee {
+  name?: string;
+  email?: string;
+  phone?: string;
+  roleId?: number;
+}
 
 export interface EmployeeType extends EmployeeBase {
   id: number;

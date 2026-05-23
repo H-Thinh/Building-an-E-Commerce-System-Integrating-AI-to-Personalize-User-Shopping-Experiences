@@ -1,4 +1,3 @@
-
 import { IoMdClose } from "react-icons/io";
 import {
   MdEditNote,
@@ -14,6 +13,7 @@ import { useRef, useState } from "react";
 import { returnOrderByUserId } from "../../api/orderApi";
 import type { UploadFile } from "../../type/UploadType";
 import type { OrderItemType } from "../../type/OrderType";
+import { useToast } from "../../hook/useToast";
 
 interface OrderReturnFormProps {
   orderItem: OrderItemType | null;
@@ -24,6 +24,8 @@ function OrderReturnForm({
   orderItem,
   setOverlayReturn,
 }: OrderReturnFormProps) {
+  const { showToast } = useToast();
+
   const refImage = useRef<HTMLInputElement | null>(null);
 
   const [inputReturn, setInputReturn] = useState<{ reason: string }>({
@@ -95,13 +97,15 @@ function OrderReturnForm({
       formData.append("reason", inputReturn.reason);
 
       if (imagesSrcReturn.length >= 0) {
-        imagesSrcReturn.forEach((key, i) => {
+        imagesSrcReturn.forEach((_, i) => {
           formData.append("iamgesReturn", imagesSrcReturn[i].file);
         });
       }
 
       const resReturn = await returnOrderByUserId(orderItem.id, formData);
-      console.log(resReturn);
+
+      showToast("Gửi yêu cầu thành công", "success");
+      setOverlayReturn(false);
     } catch (error) {
       console.log(error);
     }

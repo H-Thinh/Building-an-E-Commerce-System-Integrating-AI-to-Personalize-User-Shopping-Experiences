@@ -16,6 +16,7 @@ import { formatMoneyString } from "../../utils/formatPrice";
 
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import type { RootState } from "../../redux/store/store";
 
 import {
   selectOriginalTotal,
@@ -24,7 +25,7 @@ import {
 } from "../../redux/cart/cartselector";
 
 import { getVoucherByCode } from "../../api/voucherApi";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { setOrderItem, setSubmitting, setVoucherForOrder } from "../../redux/order/orderSlice";
 import {
   decreaseQuantityForCart,
@@ -39,6 +40,10 @@ interface CartListProps {
 function CartList({ dataCart }: CartListProps) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
 
   const isAllChecked =
     dataCart.items.length > 0 && dataCart.items.every((item) => item.isChecked);
@@ -67,6 +72,15 @@ function CartList({ dataCart }: CartListProps) {
       return;
     }
 
+    if (!isAuthenticated) {
+      navigate("/register", {
+        state: {
+          redirectTo: location.pathname,
+        },
+      });
+      return;
+    }
+
     dispatch(setSubmitting(true));
 
     dispatch(setOrderItem(selectedItems));
@@ -75,16 +89,22 @@ function CartList({ dataCart }: CartListProps) {
 
   const handleIncreraseQuantity = async (cart: CartItem) => {
     dispatch(increaseQuantity(cart.variantId));
-    await increaseQuantityForCart(cart.variantId);
+    if (isAuthenticated) {
+      await increaseQuantityForCart(cart.variantId);
+    }
   };
   const handleDecreaseQuantity = async (cart: CartItem) => {
     dispatch(decreaseQuantity(cart.variantId));
-    await decreaseQuantityForCart(cart.variantId);
+    if (isAuthenticated) {
+      await decreaseQuantityForCart(cart.variantId);
+    }
   };
 
   const handleDeleteProductToCart = async (cart: CartItem) => {
     dispatch(removeItem(cart.variantId));
-    await removeProductToCart(cart.variantId);
+    if (isAuthenticated) {
+      await removeProductToCart(cart.variantId);
+    }
   };
 
   return (
@@ -256,7 +276,7 @@ function CartList({ dataCart }: CartListProps) {
             onClick={() => handleSutmitOrder()}
             className="w-full mt-6 flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-xl h-12 px-4 bg-primary text-black text-base font-bold leading-normal tracking-[0.015em]"
           >
-            <span className="truncate">Tiến hành thanh toán</span>
+            <span className="truncate">Mua hàng</span>
           </button>
         </div>
       </div>

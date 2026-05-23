@@ -66,7 +66,8 @@ const createUser = async (req: Request, res: Response) => {
 
 const getUserById = async (req: Request, res: Response) => {
   try {
-    const id = parseInt((req as AuthenticatedRequest).user?.userId);
+    const userId = (req as AuthenticatedRequest).user?.userId;
+    const id = parseInt(String(userId || "0"));
 
     if (!id) {
       return res
@@ -95,7 +96,8 @@ const getUserById = async (req: Request, res: Response) => {
 
 const updateUserById = async (req: Request, res: Response) => {
   try {
-    const id = parseInt((req as AuthenticatedRequest).user?.id);
+    const userId = (req as AuthenticatedRequest).user?.userId;
+    const id = parseInt(String(userId || "0"));
 
     if (!id) {
       return res
@@ -160,10 +162,59 @@ const updateUserById = async (req: Request, res: Response) => {
   }
 };
 
+const resendVerifyEmail = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as AuthenticatedRequest).user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        message: "Bạn chưa đăng nhập",
+        type: "error",
+      });
+    }
+
+    const user = await userModel.getUserById(userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "Không tìm thấy người dùng",
+        type: "error",
+      });
+    }
+
+    if (user.is_verifyEmail) {
+      return res.status(400).json({
+        message: "Email đã được xác thực",
+        type: "error",
+      });
+    }
+
+    // Tạo verify token hết hạn 24h
+    const verifyToken = jwt.sign(
+      { userId: user.id, email: user.email },
+      process.env.JWT_SECRET!,
+      { expiresIn: "24h" },
+    );
+
+    const verifyUrl = `${process.env.CLIENT_URL}/verify-email?token=${verifyToken}`;
+
+    publishVerifyEmail({ to: user.email, name: user.name, verifyUrl });
+
+    return res.status(200).json({
+      message: "Email xác thực đã được gửi lại. Vui lòng kiểm tra hộp thư.",
+      type: "success",
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Lỗi server", type: "error" });
+  }
+};
+
 const userController = {
   createUser,
   getUserById,
   updateUserById,
+  resendVerifyEmail,
 };
 
 export default userController;

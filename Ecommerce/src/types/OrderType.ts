@@ -10,6 +10,11 @@ interface Orderbase {
 export interface OrderType extends Orderbase {
   id: number;
   status: { code: string; name: string; hex: string };
+  payment?: {
+    id: number;
+    status: PaymentStatus;
+    method: { id: number; code: string };
+  };
 }
 
 export interface OrderItemType {
@@ -45,7 +50,7 @@ export interface OrderDetailType extends Orderbase {
     id: number;
     status: PaymentStatus;
     method: { id: number; code: string };
-  };
+  } | null;
   voucher: VoucherType;
   pointDiscount: string;
 }

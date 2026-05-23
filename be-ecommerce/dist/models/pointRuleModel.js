@@ -6,15 +6,22 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const PrismaClient_1 = __importDefault(require("../PrismaClient"));
 const createPointRule = async (data) => await PrismaClient_1.default.pointRule.create({ data });
 const getAllPointRules = async () => {
-    const pointRules = await PrismaClient_1.default.pointRule.findMany({
-        where: { is_active: true },
-    });
+    const pointRules = await PrismaClient_1.default.pointRule.findMany();
     return pointRules.map((pointRule) => {
         const { required_points, ...rest } = pointRule;
         return { ...rest, point: required_points };
     });
 };
-const getPointRuleById = async (id) => await PrismaClient_1.default.pointRule.findUnique({ where: { id } });
+const getPointRuleById = async (id) => {
+    return await PrismaClient_1.default.pointRule.findUnique({
+        where: { id },
+        select: {
+            discount_type: true,
+            discount_value: true,
+            required_points: true,
+        },
+    });
+};
 const updatePointRuleById = async (id, data) => await PrismaClient_1.default.pointRule.update({ where: { id }, data });
 const deletePointRuleById = async (id) => await PrismaClient_1.default.pointRule.delete({ where: { id } });
 const checkPoint = async (point) => {

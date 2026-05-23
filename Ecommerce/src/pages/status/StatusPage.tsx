@@ -4,17 +4,42 @@ import { MdInventory2, MdLocalShipping } from "react-icons/md";
 import Button from "../../components/common/Button";
 import HeaderPage from "../../components/common/Header";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import OrderOrProductForm from "../../components/status/OrderOrProductForm";
 import OrderOrProductList from "../../components/status/OrderOrProductList";
+import { StatusType } from "../../types/StatusType";
+import { getAllOrderStatus, getAllProductStatus } from "../../api/statusApi";
+import { useToast } from "../../hook/useToast";
 
 function StatusPage() {
+  const { showToast } = useToast();
+
   const [activeTypeStatus, setActiveTypeStatus] = useState<"product" | "order">(
     "product",
   );
 
   const [isOpenModal, setIsOpenModal] = useState(false);
+
+  const [dataStatuses, setDataStatuses] = useState<StatusType[]>([]);
+
+  const getDataProductOrOrderStatus = async () => {
+    try {
+      if (activeTypeStatus === "order") {
+        const resOrders = await getAllOrderStatus();
+        setDataStatuses(resOrders.data);
+      } else {
+        const resProducts = await getAllProductStatus();
+        setDataStatuses(resProducts.data);
+      }
+    } catch (error: any) {
+      showToast(error.response?.data?.message || "Lỗi", "error");
+    }
+  };
+
+  useEffect(() => {
+    getDataProductOrOrderStatus();
+  }, [activeTypeStatus]);
 
   return (
     <>
@@ -47,34 +72,9 @@ function StatusPage() {
           Trạng thái Đơn hàng
         </button>
       </div>
-      <OrderOrProductList activeTypeStatus={activeTypeStatus} />
-      <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-900/30 rounded-xl">
-          <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1">
-            Tổng sản phẩm Sẵn hàng
-          </p>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-emerald-500">
-            1,240
-          </h3>
-        </div>
-        <div className="p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/30 rounded-xl">
-          <p className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1">
-            Cần nhập thêm ngay
-          </p>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-amber-500">
-            12
-          </h3>
-        </div>
-        <div className="p-4 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
-            Loại trạng thái khả dụng
-          </p>
-          <h3 className="text-2xl font-black text-slate-900 dark:text-slate-300">
-            04
-          </h3>
-        </div>
-      </div>
+      <OrderOrProductList dataStatuses={dataStatuses} />
       <OrderOrProductForm
+      getDataProductOrOrderStatus={getDataProductOrOrderStatus}
         activeTypeStatus={activeTypeStatus}
         isOpenModal={isOpenModal}
         setIsOpenModal={setIsOpenModal}

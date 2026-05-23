@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import permissionModel from "../models/permissionModel";
 import PermissionType from "../types/PermissionType";
+import { getPaginationParams, buildPaginatedResponse } from "../utils/paginate";
 
 const createPermission = async (req: Request, res: Response) => {
   try {
@@ -34,14 +35,15 @@ const createPermission = async (req: Request, res: Response) => {
 
 const getPermissions = async (req: Request, res: Response) => {
   try {
-    const search = req.query.search as string;
+    const { page, limit, skip } = getPaginationParams(req.query);
+    const search = req.query.search as string | undefined;
 
-    const permissions = await permissionModel.getPermissions(search);
+    const { data, total } = await permissionModel.getPermissions(search, skip, limit);
 
     res.status(200).json({
       message: "Lấy dữ liệu các quyền thành công",
-      data: permissions,
       type: "success",
+      ...buildPaginatedResponse(data, total, page, limit),
     });
   } catch (error) {
     console.error(error);

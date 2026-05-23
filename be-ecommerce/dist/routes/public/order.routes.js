@@ -9,7 +9,7 @@ const verifyToken_1 = __importDefault(require("../../middlewares/verifyToken"));
 const upload_1 = require("../../middlewares/upload");
 const rateLimiter_config_1 = require("../../config/rateLimiter.config");
 const router = (0, express_1.Router)();
-router.post("/", rateLimiter_config_1.orderLimiter, orderController_1.default.createOrder);
+router.post("/", rateLimiter_config_1.orderLimiter, verifyToken_1.default, orderController_1.default.createOrder);
 router.get("/my-orders", verifyToken_1.default, orderController_1.default.getMyOrders);
 router.get("/:orderId", verifyToken_1.default, orderController_1.default.getOrderById);
 router.patch("/:orderId/confirm-received", verifyToken_1.default, orderController_1.default.confirmOrderReceived);

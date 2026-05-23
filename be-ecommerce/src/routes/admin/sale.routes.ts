@@ -1,29 +1,22 @@
 import { Router } from "express";
-
 import saleController from "../../controllers/saleController";
-
 import verifyToken from "../../middlewares/verifyToken";
-import { checkRole } from "../../middlewares/checkRole";
+import { checkPermission } from "../../middlewares/checkPermission";
 
 const router = Router();
 
-router.patch("/:id/active", verifyToken, saleController.toggleSaleActive);
-
-router.get("/", verifyToken, checkRole(["admin"]), saleController.getAllSales);
+router.get("/", verifyToken, checkPermission("sale.view"), saleController.getAllSales);
 
 router.get("/active", verifyToken, saleController.getActiveSales);
 
-router.get("/:id", verifyToken, saleController.getSaleById);
+router.get("/:id", verifyToken, checkPermission("sale.view"), saleController.getSaleById);
 
-router.post("/", verifyToken, checkRole(["admin"]), saleController.createSale);
+router.post("/", verifyToken, checkPermission("sale.create"), saleController.createSale);
 
-router.put("/:id", verifyToken, saleController.updateSaleById);
+router.put("/:id", verifyToken, checkPermission("sale.update"), saleController.updateSaleById);
 
-router.delete(
-  "/:id",
-  verifyToken,
-  checkRole(["admin"]),
-  saleController.deleteSaleById,
-);
+router.patch("/:id/active", verifyToken, checkPermission("sale.toggle_active"), saleController.toggleSaleActive);
+
+router.delete("/:id", verifyToken, checkPermission("sale.delete"), saleController.deleteSaleById);
 
 export default router;

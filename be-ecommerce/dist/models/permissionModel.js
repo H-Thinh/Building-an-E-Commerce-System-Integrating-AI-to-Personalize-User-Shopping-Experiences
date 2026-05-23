@@ -14,16 +14,35 @@ const createPermission = async (data) => await PrismaClient_1.default.permission
 });
 const updatePermissionById = async (id, data) => await PrismaClient_1.default.permission.update({ where: { id }, data });
 const deletePermissionById = async (id) => await PrismaClient_1.default.permission.delete({ where: { id } });
-const getPermissions = async (search) => {
-    return await PrismaClient_1.default.permission.findMany({
-        where: search
-            ? {
-                label: {
-                    contains: search,
+const getPermissions = async (search, skip, limit) => {
+    const where = search
+        ? {
+            OR: [
+                { label: { contains: search } },
+                { name: { contains: search } },
+                { description: { contains: search } },
+            ],
+        }
+        : {};
+    const [data, total] = await Promise.all([
+        PrismaClient_1.default.permission.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { updatedAt: "desc" },
+            include: {
+                group: {
+                    select: {
+                        id: true,
+                        name: true,
+                        label: true,
+                    },
                 },
-            }
-            : {},
-    });
+            },
+        }),
+        PrismaClient_1.default.permission.count({ where }),
+    ]);
+    return { data, total };
 };
 const getPermissionById = async (id) => await PrismaClient_1.default.permission.findUnique({
     where: { id },

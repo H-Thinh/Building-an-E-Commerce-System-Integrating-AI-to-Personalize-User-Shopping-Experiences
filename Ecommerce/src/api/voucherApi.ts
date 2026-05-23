@@ -16,10 +16,12 @@ export const updateVoucherById = async (id: number, data: UpdateVoucher) => {
   return res.data;
 };
 
-export const getAllVouchers = async (search?: string) => {
+export const getAllVouchers = async (limit?: number, page?: number, search?: string) => {
   const res = await axios.get("/vouchers/", {
     params: {
-      search: search || undefined,
+      ...(limit ? { limit } : {}),
+      ...(page ? { page } : {}),
+      ...(search ? { search } : {}),
     },
   });
   return res.data;
@@ -30,5 +32,12 @@ export const toggleVoucherActive = async (
   data: { isActive: boolean },
 ) => {
   const res = await axios.patch(`/vouchers/${id}/active`, data);
+  return res.data;
+};
+
+export const applyVoucherByCode = async (code: string, total: number) => {
+  const res = await axios.get(`/vouchers/code/${code}`, {
+    params: { total },
+  });
   return res.data;
 };

@@ -24,35 +24,54 @@ const createRole = async (data) => {
                 permissionId: p.id,
             })),
         });
-        const groupIds = [...new Set(permissions.map((p) => p.groupId))];
-        const allGroups = await tx.permissionGroup.findMany({
-            select: { id: true },
-        });
-        const enabledGroupSet = new Set(groupIds);
-        await tx.rolePermissionGroup.createMany({
-            data: allGroups.map((group) => ({
-                roleId: role.id,
-                permissionGroupId: group.id,
-                is_enabled: enabledGroupSet.has(group.id),
-            })),
-        });
         return { ...role, permissions: permissions.map((per) => per.name) };
     });
 };
-const getRoles = async () => {
-    const roles = await PrismaClient_1.default.role.findMany({
-        include: {
-            _count: { select: { accounts: true } },
+const getRoles = async (search, skip = 0, take = 10) => {
+    const where = search
+        ? {
+            OR: [
+                { name_role: { contains: search } },
+                { description: { contains: search } },
+            ],
+        }
+        : {};
+    const [roles, total] = await Promise.all([
+        PrismaClient_1.default.role.findMany({
+            where,
+            skip,
+            take,
+            include: {
+                _count: { select: { users: true } },
+            },
+            orderBy: { createdAt: "desc" },
+        }),
+        PrismaClient_1.default.role.count({ where }),
+    ]);
+    return {
+        data: roles.map(({ _count, name_role, ...rest }) => ({
+            ...rest,
+            name: name_role,
+            roleCount: _count.users,
+        })),
+        total,
+    };
+};
+const updateRoleById = async (id, data, permissions) => {
+    return await PrismaClient_1.default.role.update({
+        where: { id },
+        data: {
+            ...data,
+            ...(permissions !== undefined && {
+                rolePermissions: {
+                    deleteMany: {},
+                    create: permissions.map((permissionId) => ({
+                        permission: { connect: { id: permissionId } },
+                    })),
+                },
+            }),
         },
     });
-    return roles.map(({ _count, name_role, ...rest }) => ({
-        ...rest,
-        name: name_role,
-        roleCount: _count.accounts,
-    }));
-};
-const updateRoleById = async (id, data) => {
-    return await PrismaClient_1.default.role.update({ where: { id }, data });
 };
 const deleteRoleById = async (id) => {
     return await PrismaClient_1.default.role.delete({ where: { id } });
@@ -74,12 +93,14 @@ const getRoleById = async (id) => {
     };
 };
 const checkName = async (name) => {
-    const existingName = await PrismaClient_1.default.permission.findFirst({ where: { name } });
+    const existingName = await PrismaClient_1.default.role.findFirst({
+        where: { name_role: name },
+    });
     return !!existingName;
 };
 const checkNameExcludeId = async (name, id) => {
-    const existingName = await PrismaClient_1.default.permission.findFirst({
-        where: { name, NOT: { id } },
+    const existingName = await PrismaClient_1.default.role.findFirst({
+        where: { name_role: name, NOT: { id } },
     });
     return !!existingName;
 };

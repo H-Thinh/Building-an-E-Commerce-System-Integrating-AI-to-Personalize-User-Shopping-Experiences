@@ -8,7 +8,11 @@ import {
 
 import { MeasurementType } from "../../types/MeasurementType";
 import { CategoryType } from "../../types/CategoryType";
-import { SizeType } from "../../types/SizeType";
+import {
+  CreateSizeGuide,
+  SizeType,
+  UpdateSizeGuide,
+} from "../../types/SizeType";
 
 import React, { useEffect, useState } from "react";
 
@@ -18,7 +22,9 @@ import {
   createSizeGuide,
   getAllSizes,
   getSizeGuideByIdSizeMeasurement,
+  updateSizeGuideById,
 } from "../../api/sizeApi";
+import { useToast } from "../../hook/useToast";
 
 interface SizeGuideFormProps {
   idSizeMeasurement: number | null;
@@ -33,19 +39,25 @@ function SizeGuideForm({
   setIsShowSizeGuide,
   handleGetAllSizeGuideByCategory,
 }: SizeGuideFormProps) {
-  const [inputSizeGuide, setInputSizeGuide] = useState<{
-    categoryId: number;
-    sizeId: number;
-    measurementId: number;
-    min: number;
-    max: number;
-  }>({ categoryId: 0, max: 0, measurementId: 0, min: 0, sizeId: 0 });
+  const { showToast } = useToast();
+
+  const [inputSizeGuide, setInputSizeGuide] = useState<CreateSizeGuide>({
+    categoryId: 0,
+    max: 0,
+    measurementId: 0,
+    min: 0,
+    sizeId: 0,
+  });
 
   const [errors, setErrors] = useState<
     Partial<Record<keyof typeof inputSizeGuide, string>>
   >({});
 
   const [idSizeGuide, setIdSizeGuide] = useState<number | null>(null);
+
+  const [originalData, setOriginalData] = useState<CreateSizeGuide | null>(
+    null,
+  );
 
   const [dataMeasurement, setDataMeasurement] = useState<MeasurementType[]>([]);
 
@@ -68,6 +80,32 @@ function SizeGuideForm({
     }
   };
 
+  function buildUpdateData(data: CreateSizeGuide) {
+    const updateData: UpdateSizeGuide = {};
+
+    if (data.categoryId !== originalData?.categoryId) {
+      updateData.categoryId = data.categoryId;
+    }
+
+    if (data.max !== originalData?.max) {
+      updateData.max = data.max;
+    }
+
+    if (data.measurementId !== originalData?.measurementId) {
+      updateData.measurementId = data.measurementId;
+    }
+
+    if (data.min !== originalData?.min) {
+      updateData.min = data.min;
+    }
+
+    if (data.sizeId !== originalData?.sizeId) {
+      updateData.sizeId = data.sizeId;
+    }
+
+    return Object.keys(updateData).length > 0 ? updateData : null;
+  }
+
   const handleGetDataSizeGuideById = async (id: number) => {
     try {
       const resSizeGuide = await getSizeGuideByIdSizeMeasurement(id);
@@ -82,7 +120,7 @@ function SizeGuideForm({
 
       setInputSizeGuide(data);
       setIdSizeGuide(resSizeGuide.data.sizeGuideId);
-      // setDataSizeGuide(resSizeGuide.data);
+      setOriginalData(data);
     } catch (error) {
       console.log(error);
     }
@@ -136,30 +174,66 @@ function SizeGuideForm({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
-      const resSizeGuide = await createSizeGuide({
+      const data = {
         categoryId: inputSizeGuide.categoryId,
         max: inputSizeGuide.max,
         measurementId: inputSizeGuide.measurementId,
         min: inputSizeGuide.min,
         sizeId: inputSizeGuide.sizeId,
-      });
+      };
 
-      handleGetAllSizeGuideByCategory(inputSizeGuide.categoryId);
-      setInputSizeGuide({
-        categoryId: 0,
-        max: 0,
-        measurementId: 0,
-        min: 0,
-        sizeId: 0,
-      });
-      setIsShowSizeGuide(false);
-    } catch (error) {
-      console.log(error);
+      if (idSizeMeasurement) {
+        const updateData = buildUpdateData(data);
+
+        if (!updateData) {
+          showToast("Không có gì thay đổi", "warning");
+          return;
+        }
+
+        if (!idSizeGuide) {
+          showToast("Chưa có id size Guide", "warning");
+          return;
+        }
+
+        console.log('Đang cập nhật hướng dẫn kích cỡ:', idSizeGuide);
+        const resSizeGuide = await updateSizeGuideById(
+          idSizeGuide,
+          idSizeMeasurement,
+          updateData,
+        );
+        console.log('Cập nhật hướng dẫn kích cỡ thành công:', resSizeGuide);
+        showToast("Cập nhật hướng dẫn kích cỡ thành công!", "success");
+        setIdSizeGuide(null);
+      } else {
+        console.log('Đang tạo hướng dẫn kích cỡ mới...');
+        const resSizeGuide = await createSizeGuide(data);
+        console.log('Tạo hướng dẫn kích cỡ thành công:', resSizeGuide);
+        showToast("Tạo hướng dẫn kích cỡ thành công!", "success");
+      }
+
+      handleResetSizeGuide(inputSizeGuide.categoryId);
+    } catch (error: any) {
+      console.error('Lỗi hướng dẫn kích cỡ:', error);
+      showToast(error.response?.data?.message || "Thao tác thất bại", "error");
     }
   };
+
+  function handleResetSizeGuide(categoryId: number) {
+    handleGetAllSizeGuideByCategory(categoryId);
+    setIsShowSizeGuide(false);
+    setInputSizeGuide({
+      categoryId: 0,
+      max: 0,
+      measurementId: 0,
+      min: 0,
+      sizeId: 0,
+    });
+  }
+
   return (
     <Modal
       width={"1000px"}

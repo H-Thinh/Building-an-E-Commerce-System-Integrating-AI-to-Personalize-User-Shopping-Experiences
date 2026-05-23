@@ -205,7 +205,8 @@ const updateProductById = async (req: Request, res: Response) => {
 
 const deleteProductById = async (req: Request, res: Response) => {
   try {
-    const productId = Number(req.params.productId);
+    // Route là /:id nên dùng req.params.id
+    const productId = Number(req.params.id || req.params.productId);
 
     const productExist = await productModel.getProductById(productId);
 
@@ -215,11 +216,7 @@ const deleteProductById = async (req: Request, res: Response) => {
 
     await productModel.deleteProductById(productId);
 
-    const remainingProducts = await productModel.getAllProducts();
-
-    res
-      .status(200)
-      .json({ message: "Xóa thành công", data: remainingProducts });
+    res.status(200).json({ message: "Xóa thành công", type: "success" });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Lỗi server" });
@@ -286,26 +283,27 @@ const updateProductVariantById = async (req: Request, res: Response) => {
       return res.status(404).json({ message: "Product này không tồn tại" });
     }
 
-    const variantId = Number(req.params.variantId);
+    // Route dùng /:id (không phải /:variantId)
+    const variantId = Number(req.params.id || req.params.variantId);
 
-    const variantExist = await productModel.getProductVariants(variantId);
+    const variantExist = await productModel.getProductVariantsById(variantId);
 
     if (!variantExist) {
-      return res.status(404).json({ message: "Product này không tồn tại" });
+      return res.status(404).json({ message: "Biến thể không tồn tại" });
     }
 
     const { colorId, sizeId, stock } = req.body || {};
 
     const file = req.file;
 
-    const image = file ? file.path : "";
-
     const dataUpdate: Partial<ProductVariantType> = {};
 
-    if (colorId !== undefined && colorId !== 0) dataUpdate.colorId = colorId;
-    if (sizeId !== undefined && sizeId !== 0) dataUpdate.sizeId = sizeId;
-    if (stock !== undefined && stock > 0) dataUpdate.stock = stock;
-    if (image !== undefined) dataUpdate.image_url = image;
+    if (colorId !== undefined && Number(colorId) !== 0) dataUpdate.colorId = Number(colorId);
+    if (sizeId !== undefined && Number(sizeId) !== 0) dataUpdate.sizeId = Number(sizeId);
+    // Fix: cho phép stock = 0 (hết hàng)
+    if (stock !== undefined) dataUpdate.stock = Number(stock);
+    // Fix: chỉ update image khi có file upload thật
+    if (file) dataUpdate.image_url = file.path;
 
     if (Object.keys(dataUpdate).length === 0) {
       return res.status(400).json({ message: "Không có dữ liệu để cập nhật" });
@@ -316,9 +314,7 @@ const updateProductVariantById = async (req: Request, res: Response) => {
       dataUpdate,
     );
 
-    res
-      .status(200)
-      .json({ message: "Cập nhật variant thành công", data: variant });
+    res.status(200).json({ message: "Cập nhật variant thành công", data: variant });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Lỗi server" });
@@ -376,11 +372,18 @@ const createProductView = async (req: Request, res: Response) => {
       });
     }
 
-    const productView = await productModel.createProductView(userId, productId);
+    // Track view in Redis (non-blocking)
+    const { ProductViewService } = await import("../services/redis/productView.service");
+    ProductViewService.trackView(userId, productId).catch((err) =>
+      console.error("Failed to track view:", err),
+    );
+
+    // Get current stats
+    const stats = await ProductViewService.getProductViewStats(productId);
 
     return res.status(200).json({
       message: "Đã ghi nhận lượt xem",
-      data: productView,
+      data: stats,
     });
   } catch (error) {
     console.error(error);
@@ -388,7 +391,7 @@ const createProductView = async (req: Request, res: Response) => {
       message: "Lỗi server",
     });
   }
-};
+};;
 
 const searchProduct = async (req: Request, res: Response) => {
   try {

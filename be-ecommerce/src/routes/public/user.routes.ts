@@ -17,4 +17,6 @@ router.put(
   userController.updateUserById,
 );
 
+router.post("/resend-verify-email", verifyToken, userController.resendVerifyEmail);
+
 export default router;

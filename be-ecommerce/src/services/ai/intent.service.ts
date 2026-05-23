@@ -7,6 +7,7 @@ export type Intent =
   | "size_advice"
   | "order_status"
   | "refund_support"
+  | "promotion"
   | "unknown";
 
 export interface ChatMessage {
@@ -23,6 +24,7 @@ export const detectIntent = async (
     "size_advice",
     "order_status",
     "refund_support",
+    "promotion",
   ];
 
   const contextSummary =
@@ -46,6 +48,7 @@ export const detectIntent = async (
 - size_advice: tư vấn size, số đo 3 vòng, chiều cao, cân nặng
 - order_status: hỏi về đơn hàng, trạng thái đơn
 - refund_support: trả hàng, hoàn tiền, đổi hàng
+- promotion: hỏi về khuyến mãi, voucher, mã giảm giá, sale, ưu đãi
 - unknown: không thuộc các loại trên
 
 Chỉ trả về đúng tên intent, không giải thích, không thêm ký tự nào khác.

@@ -39,6 +39,13 @@ function EmployeePage() {
 
   const [idEmployee, setIdEmployee] = useState<number | null>(null);
 
+  // Mở modal edit khi idEmployee được set
+  useEffect(() => {
+    if (idEmployee !== null) {
+      setIsOpenModal(true);
+    }
+  }, [idEmployee]);
+
   const getDateAllEmployee = async (search?: string) => {
     try {
       const resEmployee = await getAllEmployees(limtRoles, page, search);
@@ -118,7 +125,13 @@ function EmployeePage() {
           </div>
         </div>
       </div>
-      <EmployeeForm isOpenModal={isOpenModal} setIsOpenModal={setIsOpenModal} />
+      <EmployeeForm
+        isOpenModal={isOpenModal}
+        setIsOpenModal={setIsOpenModal}
+        idEmployee={idEmployee}
+        setIdEmployee={setIdEmployee}
+        onReload={getDateAllEmployee}
+      />
     </>
   );
 }

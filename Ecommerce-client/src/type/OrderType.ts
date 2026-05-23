@@ -27,6 +27,8 @@ export interface OrderItemType {
   quantity: number;
   imageVariant: string;
   review: ReviewType;
+  hasReview: boolean;
+  canReview: boolean;
   color: string;
   size: string;
   productId: number;

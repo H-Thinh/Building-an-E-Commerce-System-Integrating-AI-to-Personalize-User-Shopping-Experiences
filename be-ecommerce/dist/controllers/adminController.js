@@ -5,35 +5,36 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const userModel_1 = __importDefault(require("../models/userModel"));
-const accountModel_1 = __importDefault(require("../models/accountModel"));
 const accountValidation_1 = __importDefault(require("../validation/accountValidation"));
 const userValidation_1 = require("../validation/userValidation");
 const parseDateRange_1 = require("../utils/parseDateRange");
 const paginate_1 = require("../utils/paginate");
 const createAccount = async (req, res) => {
     try {
-        const { name, phone, email, password, roleId } = req.body || {};
+        const { name, phone, email, roleId } = req.body || {};
         const accountVali = (0, accountValidation_1.default)({
             name,
             phone,
             email,
-            password,
+            password: "12345678", // mật khẩu mặc định, không nhận từ client
             roleId,
         });
         if (Object.keys(accountVali).length > 0) {
             return res.status(404).json(accountVali);
         }
-        const emailExist = await accountModel_1.default.checkEmail(email);
+        const emailExist = await userModel_1.default.getUserByEmail(email);
         if (emailExist) {
             return res.status(500).json({ message: "Trùng email" });
         }
-        const nameExist = await accountModel_1.default.checkName(name);
+        const nameExist = await userModel_1.default.getUserByName(name);
         if (nameExist) {
             return res.status(500).json({ message: "Trùng name" });
         }
         const intRoleId = parseInt(roleId);
-        const passwordCrypto = await bcryptjs_1.default.hash(String(password), 10);
-        const account = await accountModel_1.default.createAccount({
+        // Mật khẩu mặc định cho nhân viên mới
+        const DEFAULT_PASSWORD = "12345678";
+        const passwordCrypto = await bcryptjs_1.default.hash(DEFAULT_PASSWORD, 10);
+        const account = await userModel_1.default.createUser({
             name,
             email,
             phone,
@@ -54,7 +55,7 @@ const createAccount = async (req, res) => {
 const updateAccountById = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        const accountExist = await accountModel_1.default.findAccountById(id);
+        const accountExist = await userModel_1.default.getUserById(id);
         if (!accountExist) {
             return res
                 .status(404)
@@ -63,13 +64,13 @@ const updateAccountById = async (req, res) => {
         const { name, email, password, roleId } = req.body || {};
         const file = req.file;
         if (email) {
-            const emailExist = await accountModel_1.default.checkEmailExcludeId(email, id);
+            const emailExist = await userModel_1.default.checkEmailExcludeId(email, id);
             if (emailExist) {
                 return res.status(400).json({ message: "Trùng email", type: "error" });
             }
         }
         if (name) {
-            const nameExist = await accountModel_1.default.checkNameExcludeId(name, id);
+            const nameExist = await userModel_1.default.checkNameExcludeId(name, id);
             if (nameExist) {
                 return res.status(400).json({ message: "Trùng name", type: "error" });
             }
@@ -91,7 +92,7 @@ const updateAccountById = async (req, res) => {
                 .status(400)
                 .json({ message: "Không có dữ liệu để cập nhật", type: "error" });
         }
-        const account = await accountModel_1.default.updateAccountById(id, dataUpdate);
+        const account = await userModel_1.default.updateUserById(id, dataUpdate);
         res.status(200).json({
             message: "Cập nhật tài khoản thành công",
             data: account,
@@ -106,14 +107,14 @@ const updateAccountById = async (req, res) => {
 const deleteAccountById = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        const accountExist = await accountModel_1.default.findAccountById(id);
+        const accountExist = await userModel_1.default.getUserById(id);
         if (!accountExist) {
             return res
                 .status(404)
                 .json({ message: "User không tồn tại", type: "error" });
         }
-        await accountModel_1.default.deleteAccountById(id);
-        const remainingAccounts = await accountModel_1.default.getAccounts();
+        await userModel_1.default.deleteUserById(id);
+        const remainingAccounts = await userModel_1.default.getAllAdmins();
         res.status(200).json({
             message: "Xóa tài khoản thành công",
             data: remainingAccounts,
@@ -129,7 +130,7 @@ const getAccounts = async (req, res) => {
     try {
         const { page, limit, skip } = (0, paginate_1.getPaginationParams)(req.query);
         const search = req.query.search;
-        const { data, total } = await accountModel_1.default.getAccounts(search, skip, limit);
+        const { data, total } = await userModel_1.default.getAllAdmins(search, skip, limit);
         res.status(200).json({
             message: "Lấy dữ liệu tài khoản thành công",
             type: "success",
@@ -143,11 +144,13 @@ const getAccounts = async (req, res) => {
 };
 const createUser = async (req, res) => {
     try {
-        const { name, email, password, phone, address, avatar } = req.body || {};
+        const { name, email, phone, address, avatar } = req.body || {};
+        // Mật khẩu mặc định cho khách hàng mới tạo bởi admin
+        const DEFAULT_PASSWORD = "12345678";
         const userData = {
             name,
             email,
-            password,
+            password: DEFAULT_PASSWORD,
             phone,
             address,
             avatar,
@@ -170,7 +173,7 @@ const createUser = async (req, res) => {
                 .status(400)
                 .json({ message: "Name đã tồn tại", type: "error" });
         }
-        const hashedPassword = await bcryptjs_1.default.hash(password, 10);
+        const hashedPassword = await bcryptjs_1.default.hash(DEFAULT_PASSWORD, 10);
         userData.password = hashedPassword;
         const user = await userModel_1.default.createUser(userData);
         return res.status(201).json({
@@ -382,7 +385,7 @@ const toggleAccountActive = async (req, res) => {
             res.status(400).json({ message: "isActive phải là boolean" });
             return;
         }
-        const account = await accountModel_1.default.toggleAccountActive(Number(id), isActive);
+        const account = await userModel_1.default.toggleUserActive(Number(id), isActive);
         res.status(200).json({
             message: isActive
                 ? "Mở khóa tài khoản thành công"

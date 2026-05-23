@@ -137,19 +137,27 @@ function SizeGuidePage() {
                     {row.measurementType}
                   </td>
 
-                  {dataSizeGuide.sizes.map((size) => (
-                    <td
-                      onDoubleClick={() => {
-                        setIdSizeMeasurement(row.id);
-                        console.log(size);
-                        setIsShowSizeGuide(true);
-                      }}
-                      key={size}
-                      className="px-6 py-5 text-center text-slate-700 dark:text-slate-300"
-                    >
-                      {row[size] ?? "-"}
-                    </td>
-                  ))}
+                  {dataSizeGuide.sizes.map((size) => {
+                    const value = row[size];
+                    return (
+                      <td
+                        onDoubleClick={() => {
+                          if (typeof value === "object") {
+                            setIdSizeMeasurement(value.id);
+                            setIsShowSizeGuide(true);
+                          }
+                        }}
+                        key={size}
+                        className="px-6 py-5 text-center text-slate-700 dark:text-slate-300"
+                      >
+                        {typeof value === "object"
+                          ? value.max === value.min
+                            ? value.max
+                            : value.min + "-" + value.max
+                          : "-"}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

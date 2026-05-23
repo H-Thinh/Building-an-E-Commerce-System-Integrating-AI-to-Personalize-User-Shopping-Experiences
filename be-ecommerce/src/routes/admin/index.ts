@@ -26,7 +26,6 @@ import measurementRoutes from "./measurement.routes";
 import paymentMethodRoutes from "./paymentMethod.routes";
 import productStatusRoutes from "./productStatus.routes";
 import permissionGroupRoutes from "./permissionGroup.routes";
-import rolePermissionGroupRoutes from "./rolePermissionGroup.routes";
 
 const router = Router();
 
@@ -81,7 +80,5 @@ router.use("/payment-methods", paymentMethodRoutes);
 router.use("/product-statuses", productStatusRoutes);
 
 router.use("/permission-groups", permissionGroupRoutes);
-
-router.use("/role-permission-groups", rolePermissionGroupRoutes);
 
 export default router;

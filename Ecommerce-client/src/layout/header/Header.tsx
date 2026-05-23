@@ -81,14 +81,14 @@ function Header() {
                 />
               </div>
             </label>
-
             <div
-              className={`${dataProductSearch.length === 0 || inputProduct.search === "" ? "hidden" : ""} absolute top-full left-0 right-0 mt-2 bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark rounded-xl shadow-lg overflow-hidden text-left z-10`}
+              className={`${inputProduct.search === "" ? "hidden" : ""} absolute top-full left-0 right-0 mt-2 bg-card-light dark:bg-card-dark border border-border-light dark:border-border-dark rounded-xl shadow-lg overflow-hidden text-left z-10`}
             >
-              <ul className="divide-y divide-border-light dark:divide-border-dark">
-                {dataProductSearch.slice(0, 6).map((product) => {
-                  return (
+              {dataProductSearch.length > 0 ? (
+                <ul className="divide-y divide-border-light dark:divide-border-dark">
+                  {dataProductSearch.slice(0, 6).map((product) => (
                     <li
+                      key={product.slug}
                       onClick={() => handleClickProduct(product.slug)}
                       className="p-4 hover:bg-primary/10 cursor-pointer"
                     >
@@ -96,6 +96,7 @@ function Header() {
                         <img
                           className="w-12 h-12 object-cover rounded-lg"
                           src={product.image_url[0]}
+                          alt={product.name}
                         />
                         <div className="flex-1">
                           <p className="font-semibold text-text-light dark:text-text-dark text-base">
@@ -110,12 +111,20 @@ function Header() {
                         </p>
                       </div>
                     </li>
-                  );
-                })}
-              </ul>
+                  ))}
+                </ul>
+              ) : (
+                <div className="px-4 py-6 text-center">
+                  <p className="text-sm text-text-light/70 dark:text-text-dark/70">
+                    Không tìm thấy sản phẩm nào
+                  </p>
+                  <p className="text-xs text-text-light/50 dark:text-text-dark/50 mt-1">
+                    Vui lòng thử từ khóa khác
+                  </p>
+                </div>
+              )}
             </div>
           </div>
-
           <div className="flex items-center gap-2">
             <Link
               to={"/category"}
@@ -156,27 +165,25 @@ function Header() {
           </div>
         </div>
         <div className="flex justify-end gap-2">
+          <Link to={"/cart"}>
+            <button className="relative flex h-10 w-10 items-center justify-center rounded-lg bg-transparent text-text-light dark:text-text-dark hover:bg-primary/20">
+              <FiShoppingCart className="text-xl" />
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white">
+                {totalQuantityInCart}
+              </span>
+            </button>
+          </Link>
           {user ? (
-            <>
-              <Link to={"/info"}>
-                <img
-                  src={
-                    user.avatar ||
-                    "https://lh3.googleusercontent.com/aida-public/AB6AXuA5mo65JZvjKp6Szj-9f6BMvLAMW89ZuWAlR7dfbBBRLzLgk-3ui66PriRFoPiKVS1Ie7mLTCDItRYvtv72cHYjgEySRDtmZ6iWZshlG5dhl-8b0IrV54im9IxSeR4qbQ6iOFYCRyyaZIYwjO_LX_rIYaamw7Yx3A3-bwSvFaqJ7NGNu_fqbOdS2WSil1TSr2G64iwa8o9_Cz5oU1EmTThK01_-lzYYkx1UwqE44JQRfQGn9zTv9mJLzeyDQt97Et6WwCNx-9yOXhs"
-                  }
-                  alt=""
-                  className="cursor-pointer h-10 w-10 rounded-full bg-cover bg-center bg-no-repeat"
-                />
-              </Link>
-              <Link to={"/cart"}>
-                <button className="relative flex h-10 w-10 items-center justify-center rounded-lg bg-transparent text-text-light dark:text-text-dark hover:bg-primary/20">
-                  <FiShoppingCart className="text-xl" />
-                  <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white">
-                    {totalQuantityInCart}
-                  </span>
-                </button>
-              </Link>
-            </>
+            <Link to={"/info"}>
+              <img
+                src={
+                  user.avatar ||
+                  "https://lh3.googleusercontent.com/aida-public/AB6AXuA5mo65JZvjKp6Szj-9f6BMvLAMW89ZuWAlR7dfbBBRLzLgk-3ui66PriRFoPiKVS1Ie7mLTCDItRYvtv72cHYjgEySRDtmZ6iWZshlG5dhl-8b0IrV54im9IxSeR4qbQ6iOFYCRyyaZIYwjO_LX_rIYaamw7Yx3A3-bwSvFaqJ7NGNu_fqbOdS2WSil1TSr2G64iwa8o9_Cz5oU1EmTThK01_-lzYYkx1UwqE44JQRfQGn9zTv9mJLzeyDQt97Et6WwCNx-9yOXhs"
+                }
+                alt=""
+                className="cursor-pointer h-10 w-10 rounded-full bg-cover bg-center bg-no-repeat"
+              />
+            </Link>
           ) : (
             <Link to={"/login"}>
               <button className="flex max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-10 bg-transparent text-text-light dark:text-text-dark hover:bg-primary/20 gap-2 text-sm font-bold leading-normal tracking-[0.015em] min-w-0 px-2.5">

@@ -35,6 +35,11 @@ const createVNPayUrl = async (req, res) => {
             }
         }
         const method = await paymentMethodModel_1.default.getPaymentMethodByCode("VNPAY");
+        if (!method) {
+            return res
+                .status(200)
+                .json({ message: "Lỗi chưa có phương thức thanh toán", type: "error" });
+        }
         const payment = await paymentModel_1.default.createPayment({
             amount,
             orderId: Number(orderId),
@@ -88,7 +93,7 @@ const resultVnPay = async (req, res) => {
         acc[key] = vnp_Params[key];
         return acc;
     }, {});
-    const signData = qs_1.default.stringify(sortedParams, { encode: true });
+    const signData = qs_1.default.stringify(sortedParams, { encode: false });
     const checkHash = crypto_1.default
         .createHmac("sha512", process.env.VNPAY_HASH_SECRET.trim())
         .update(signData)
@@ -119,11 +124,11 @@ const resultVnPay = async (req, res) => {
             transaction_reference: vnp_Params["vnp_BankTranNo"],
         });
         if (payment) {
-            return res.redirect(`http://localhost:3000/payment/notification?order=${orderId}&amount=${amount}&code=${codebank}&method=${"VNPAY"}`);
+            const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+            return res.redirect(`${clientUrl}/payment/notification?order=${orderId}&amount=${amount}&code=${codebank}&method=${"VNPAY"}`);
         }
     }
     else {
-        console.log("Loi");
         return res.json({
             success: false,
             message: "Thanh toán thất bại",
@@ -134,6 +139,11 @@ const createPayment = async (req, res) => {
     try {
         const { orderId, amount } = req.body;
         const method = await paymentMethodModel_1.default.getPaymentMethodByCode("COD");
+        if (!method) {
+            return res
+                .status(200)
+                .json({ message: "Lỗi chưa có phương thức thanh toán", type: "error" });
+        }
         const errorsPayment = (0, paymentValidation_1.paymentValidation)({
             orderId,
             amount,

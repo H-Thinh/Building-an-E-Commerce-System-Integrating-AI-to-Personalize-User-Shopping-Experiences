@@ -12,9 +12,12 @@ import CartPage from "../pages/cart/CartPage";
 import LoginPage from "../pages/login/LoginPage";
 import ChatAIPage from "../pages/chatAI/ChatAIPage";
 import RegisterPage from "../pages/register/RegisterPage";
+import RegisterSuccessPage from "../pages/register/RegisterSuccessPage";
 import CategoryPage from "../pages/category/CategoryPage";
 import ProductDetailPage from "../pages/product/ProductDetailPage";
 import CollectionsPage from "../pages/collections/CollectionsPage";
+import GoogleCallbackPage from "../pages/login/GoogleCallbackPage";
+import VerifyEmailPage from "../pages/verify-email/VerifyEmailPage";
 
 import { clearOrder } from "../redux/order/orderSlice";
 
@@ -24,21 +27,22 @@ function MainRoutes() {
   const location = useLocation();
 
   useEffect(() => {
-    console.log(!location.pathname.startsWith("/payment"));
-
     if (!location.pathname.startsWith("/payment")) {
       dispatch(clearOrder());
     }
   }, [location.pathname]);
-  
+
   return (
     <Routes>
       <Route element={<MainLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/cart" element={<CartPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/login/callback" element={<GoogleCallbackPage />} />
         <Route path="/chatAI" element={<ChatAIPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register/success" element={<RegisterSuccessPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/info/*" element={<UserInfoRoutes />} />
         <Route path="/payment/*" element={<PaymentRoutes />} />
         <Route path="/category/:slug?" element={<CategoryPage />} />

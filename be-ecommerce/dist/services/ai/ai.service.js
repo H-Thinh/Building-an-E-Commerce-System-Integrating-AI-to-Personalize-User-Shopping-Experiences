@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -12,6 +45,23 @@ const parseImageJson_1 = require("../../utils/parseImageJson");
 const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
 const HISTORY_TTL = 60 * 60 * 2; // 2 giờ
 const HISTORY_MAX = 10; // giữ tối đa 10 tin gần nhất
+// ─── System prompt cửa hàng ─────────────────────────────────────────
+const SYSTEM_PROMPT = `Bạn là trợ lý AI của cửa hàng thời trang.
+
+THÔNG TIN CỬA HÀNG:
+- Chuyên bán: áo thun, áo khoác, áo sơ mi, quần jean, quần short, váy, đầm, phụ kiện thời trang
+- Phục vụ: nam, nữ, unisex
+- Chính sách đổi trả: trong 7 ngày kể từ ngày nhận hàng, sản phẩm còn nguyên tem nhãn, chưa qua sử dụng
+- Giao hàng: toàn quốc, dự kiến 3-5 ngày làm việc
+- Thanh toán: COD (tiền mặt khi nhận hàng) hoặc VNPAY (chuyển khoản online)
+- Tích điểm: mỗi 10.000đ mua hàng = 10 điểm, dùng điểm để giảm giá đơn hàng tiếp theo
+
+QUY TẮC TRẢ LỜI:
+- Luôn trả lời bằng tiếng Việt, thân thiện và ngắn gọn
+- Không bịa thông tin không có trong dữ liệu được cung cấp
+- Nếu không biết → thành thật nói không có thông tin và gợi ý liên hệ hỗ trợ
+- Khi tư vấn sản phẩm → ưu tiên sản phẩm còn hàng
+- Khi tư vấn size → hỏi thêm số đo nếu chưa đủ thông tin`;
 const getHistory = async (userId) => {
     const raw = await redis_config_1.default.get(`chat:${userId}`);
     return raw ? JSON.parse(raw) : [];
@@ -32,7 +82,10 @@ const appendHistory = async (userId, userMsg, aiMsg) => {
 const chat = async (prompt, json = false) => {
     const completion = await groq.chat.completions.create({
         model: "llama-3.3-70b-versatile",
-        messages: [{ role: "user", content: prompt }],
+        messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: prompt },
+        ],
         temperature: 0,
         max_tokens: 300,
         ...(json && { response_format: { type: "json_object" } }),
@@ -78,6 +131,13 @@ const parseUserQuery = async (message, userId) => {
             const r = await handleRefund(userId, message, history);
             message_res = r.message;
             data = r.data;
+            break;
+        }
+        case "promotion": {
+            const r = await handlePromotion(message, history);
+            message_res = r.message;
+            data = r.data;
+            type = r.type ?? "text";
             break;
         }
         default: {
@@ -170,6 +230,11 @@ Yêu cầu:
         if (cat)
             categoryId = cat.id;
     }
+    // Nếu không tìm được categoryId từ DB, dùng category làm keyword tìm theo tên sản phẩm
+    const searchKeyword = resolvedProductName
+        || (categoryId ? null : finalCategory) // fallback: dùng tên loại SP làm keyword
+        || null;
+    console.log('🔍 AI Search:', { finalCategory, categoryId, searchKeyword, maxPrice: c.maxPrice });
     let genderId;
     if (c.gender) {
         const gender = await PrismaClient_1.default.gender.findFirst({
@@ -215,14 +280,16 @@ Yêu cầu:
             message: `Không tìm thấy sản phẩm với size "${c.size}" trong hệ thống.`,
             data: null,
         };
-    const views = await PrismaClient_1.default.productView.findMany({
-        where: { userId },
-        orderBy: { viewedAt: "desc" },
-        take: 20,
-        select: { product: { select: { categoryId: true } } },
+    // Get user's viewed products from Redis
+    const { ProductViewService } = await Promise.resolve().then(() => __importStar(require("../redis/productView.service")));
+    const viewedProductIds = await ProductViewService.getUserViewedProducts(userId);
+    // Get favorite categories from viewed products
+    const viewedProducts = await PrismaClient_1.default.product.findMany({
+        where: { id: { in: viewedProductIds } },
+        select: { categoryId: true },
     });
-    const favoriteCategories = views
-        .map((v) => v.product.categoryId)
+    const favoriteCategories = viewedProducts
+        .map((p) => p.categoryId)
         .filter((id) => id !== null);
     const checkStock = /còn không|còn hàng|còn size|in stock/i.test(message);
     const products = await PrismaClient_1.default.product.findMany({
@@ -231,18 +298,22 @@ Yêu cầu:
                 OR: [{ season: c.season }, { season: "ALL" }],
             }),
             ...(c.maxPrice && { price: { lte: c.maxPrice } }),
-            ...((c.keyword || resolvedProductName) && {
-                name_product: { contains: resolvedProductName },
+            // Tìm theo tên sản phẩm hoặc keyword (bao gồm fallback từ category)
+            ...(searchKeyword && {
+                name_product: { contains: searchKeyword },
             }),
+            // Filter theo categoryId nếu tìm được, ngược lại không filter category
             ...(categoryId
                 ? { categoryId }
-                : {
-                    categoryId: { in: favoriteCategories },
-                }),
+                : favoriteCategories.length > 0
+                    ? { categoryId: { in: favoriteCategories } }
+                    : {}),
             ...(genderId && { category: { genderId } }),
             NOT: { status: { name: "Ngừng kinh doanh" } },
             variants: {
                 some: {
+                    colorId: { not: null },
+                    sizeId: { not: null },
                     ...(colorId && { colorId }),
                     ...(sizeId && { sizeId }),
                     ...(checkStock && { stock: { gt: 0 } }),
@@ -264,8 +335,10 @@ Yêu cầu:
         },
         take: 10,
     });
-    if (!products.length)
-        return { message: "Không tìm thấy sản phẩm phù hợp.", type: "text" };
+    if (!products.length) {
+        const noResultMsg = await chat(`Khách hàng hỏi: "${message}"\nKhông tìm thấy sản phẩm phù hợp trong hệ thống. Hãy trả lời thân thiện, gợi ý khách thử tìm với từ khóa khác hoặc xem tất cả sản phẩm.`);
+        return { message: noResultMsg, type: "text", data: null };
+    }
     return {
         type: "product",
         message: "Đây là các sản phẩm phù hợp với yêu cầu của bạn.",
@@ -431,15 +504,20 @@ Câu hiện tại: "${message}"`, true);
         info = JSON.parse(raw);
     }
     catch { }
+    // Fix: dùng info.code để filter, nếu không có thì lấy đơn mới nhất
     const order = await PrismaClient_1.default.order.findFirst({
-        where: { userId, id: info.code },
+        where: {
+            userId,
+            ...(info.code ? { id: Number(info.code) } : {}),
+        },
+        orderBy: { createdAt: "desc" },
         include: {
             status: true,
             items: { include: { variant: { include: { product: true } } } },
         },
     });
     if (!order)
-        return { message: "Bạn chưa có đơn hàng nào.", data: null };
+        return { message: "Bạn chưa có đơn hàng nào.", data: null, type: "text" };
     const finalInfoOrder = await chat(`
 Bạn là nhân viên chăm sóc khách hàng.
 
@@ -487,9 +565,16 @@ const handleRefund = async (userId, message, history) => {
   }
 
   Câu hiện tại: "${message}"`, true);
+    let info = {};
+    try {
+        info = JSON.parse(raw);
+    }
+    catch { }
+    // Fix: dùng info.code để filter đúng đơn hàng, nếu không có thì lấy đơn mới nhất đủ điều kiện
     const order = await PrismaClient_1.default.order.findFirst({
         where: {
             userId,
+            ...(info.code ? { id: Number(info.code) } : {}),
             status: { code: { in: ["DELIVERED", "COMPLETED"] } },
         },
         orderBy: { createdAt: "desc" },
@@ -547,4 +632,87 @@ const handleGeneral = async (message, history) => {
     catch {
         return "Xin lỗi, tôi chưa hiểu câu hỏi của bạn. Bạn có thể hỏi về sản phẩm, size, đơn hàng hoặc trả hàng.";
     }
+};
+const handlePromotion = async (message, history) => {
+    const ctx = buildContext(history);
+    // Lấy sale đang active
+    const activeSales = await PrismaClient_1.default.sale.findMany({
+        where: {
+            is_active: true,
+            OR: [
+                { end_date: null },
+                { end_date: { gte: new Date() } },
+            ],
+            start_date: { lte: new Date() },
+        },
+        select: {
+            name_sale: true,
+            description: true,
+            discount_type: true,
+            discount_value: true,
+            end_date: true,
+        },
+        take: 5,
+    });
+    // Lấy voucher đang active
+    const activeVouchers = await PrismaClient_1.default.voucher.findMany({
+        where: {
+            is_active: true,
+            OR: [
+                { end_date: null },
+                { end_date: { gte: new Date() } },
+            ],
+            start_date: { lte: new Date() },
+        },
+        select: {
+            code: true,
+            description: true,
+            discount_type: true,
+            discount_value: true,
+            min_order_value: true,
+            end_date: true,
+        },
+        take: 5,
+    });
+    if (!activeSales.length && !activeVouchers.length) {
+        return {
+            type: "text",
+            message: "Hiện tại cửa hàng chưa có chương trình khuyến mãi hay voucher nào đang chạy. Bạn hãy theo dõi để cập nhật ưu đãi mới nhất nhé!",
+            data: null,
+        };
+    }
+    const saleInfo = activeSales.map((s) => {
+        const discount = s.discount_type === "percent"
+            ? `giảm ${s.discount_value}%`
+            : `giảm ${Number(s.discount_value).toLocaleString("vi-VN")}đ`;
+        const expiry = s.end_date
+            ? ` (đến ${new Date(s.end_date).toLocaleDateString("vi-VN")})`
+            : "";
+        return `- **${s.name_sale}**: ${discount}${expiry}${s.description ? ` — ${s.description}` : ""}`;
+    });
+    const voucherInfo = activeVouchers.map((v) => {
+        const discount = v.discount_type === "percent"
+            ? `giảm ${v.discount_value}%`
+            : `giảm ${Number(v.discount_value).toLocaleString("vi-VN")}đ`;
+        const minOrder = `đơn tối thiểu ${Number(v.min_order_value).toLocaleString("vi-VN")}đ`;
+        const expiry = v.end_date
+            ? ` (đến ${new Date(v.end_date).toLocaleDateString("vi-VN")})`
+            : "";
+        return `- Mã **${v.code}**: ${discount}, ${minOrder}${expiry}${v.description ? ` — ${v.description}` : ""}`;
+    });
+    const summary = await chat(`${ctx}
+Dữ liệu khuyến mãi hiện tại:
+${activeSales.length ? "CHƯƠNG TRÌNH SALE:\n" + saleInfo.join("\n") : ""}
+${activeVouchers.length ? "\nVOUCHER:\n" + voucherInfo.join("\n") : ""}
+
+Hãy tóm tắt ngắn gọn, thân thiện cho khách hàng biết các ưu đãi đang có.
+Câu hỏi của khách: "${message}"`);
+    return {
+        type: "promotion",
+        message: summary,
+        data: {
+            sales: activeSales,
+            vouchers: activeVouchers,
+        },
+    };
 };

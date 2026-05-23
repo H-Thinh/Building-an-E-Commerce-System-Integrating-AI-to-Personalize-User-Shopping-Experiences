@@ -189,6 +189,7 @@ function ProductForm({
 
       if (Object.keys(newErrors).length > 0) {
         setErrors(newErrors);
+        showToast("Vui lòng điền đầy đủ thông tin", "error");
         return;
       }
 
@@ -200,7 +201,11 @@ function ProductForm({
           return;
         }
 
+        console.log('Đang cập nhật sản phẩm:', idProduct);
         const resProduct = await updateProductById(idProduct, formData);
+        console.log('Cập nhật sản phẩm thành công:', resProduct);
+        showToast("Cập nhật sản phẩm thành công!", "success");
+        
         setInputProduct({
           categoryId: 0,
           description: "",
@@ -228,12 +233,17 @@ function ProductForm({
         if (inputProduct.saleId) {
           formData.append("saleId", String(inputProduct.saleId));
         }
+        
+        console.log('Đang tạo sản phẩm mới...');
         await createProduct(formData);
+        console.log('Tạo sản phẩm thành công');
+        showToast("Tạo sản phẩm thành công!", "success");
       }
 
       handleResetInfo();
     } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
+      console.error('Lỗi sản phẩm:', error);
+      showToast(error.response?.data?.message || "Thao tác thất bại", "error");
     }
   };
 

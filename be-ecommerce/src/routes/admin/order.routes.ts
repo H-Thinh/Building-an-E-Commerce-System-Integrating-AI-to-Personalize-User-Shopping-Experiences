@@ -3,60 +3,52 @@ import { Router } from "express";
 import orderController from "../../controllers/orderController";
 
 import verifyToken from "../../middlewares/verifyToken";
-import { checkRole } from "../../middlewares/checkRole";
+import { checkPermission } from "../../middlewares/checkPermission";
 
 const router = Router();
 
 router.get("/sold-products", verifyToken, orderController.getTotalSoldProducts);
-
 router.get("/count", verifyToken, orderController.getTotalOrders);
+router.get("/latest-pending", verifyToken, orderController.getLatestPendingOrders);
 
-router.get(
-  "/latest-pending",
-  verifyToken,
-  orderController.getLatestPendingOrders,
-);
+router.get("/", verifyToken, checkPermission("order.view"), orderController.getAllOrders);
 
-router.get(
-  "/",
-  verifyToken,
-  checkRole(["admin"]),
-  orderController.getAllOrders,
-);
-router.post(
-  "/",
-  verifyToken,
-  checkRole(["admin"]),
-  orderController.createOrder,
-);
+router.post("/", verifyToken, checkPermission("order.create"), orderController.createOrder);
 
-router.get("/:orderId", verifyToken, orderController.getOrderById);
+router.get("/:orderId", verifyToken, checkPermission("order.view"), orderController.getOrderById);
+
+router.patch(
+  "/:orderId/confirm-cod-payment",
+  verifyToken,
+  checkPermission("order.confirm_cod"),
+  orderController.confirmCodPaymentAndDelivery,
+);
 
 router.patch(
   "/:orderId",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("order.update_status"),
   orderController.updateOrderStatusById,
 );
 
 router.patch(
   "/:orderId/cancel",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("order.cancel"),
   orderController.cancelOrderByAdmin,
 );
 
 router.put(
   "/:id",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("order.update_status"),
   orderController.updateOrderById,
 );
 
 router.delete(
   "/:id",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("order.delete"),
   orderController.deleteOrderById,
 );
 

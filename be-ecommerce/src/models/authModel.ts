@@ -1,8 +1,7 @@
 import prisma from "../PrismaClient";
-
 import bcrypt from "bcryptjs";
 
-type LoginAccountResponse =
+type LoginResponse =
   | {
       success: false;
       errors: { email?: string; password?: string };
@@ -12,97 +11,18 @@ type LoginAccountResponse =
       id: number;
       username: string;
       email: string;
-      avatar: string | null;
-      role: string;
-      is_active: boolean;
-      permissions: string[];
-    };
-
-type LoginUserResponse =
-  | {
-      success: false;
-      errors: { email?: string; password?: string };
-    }
-  | {
-      success: true;
-      id: number;
-      username: string;
-      email: string;
-      avatar: string | null;
+      avatar: string;
       is_active: boolean;
       points: number;
+      isAdmin: boolean;
+      role?: string;
+      permissions?: string[];
     };
 
-const loginAccount = async (data: {
+const login = async (data: {
   email: string;
   password: string;
-}): Promise<LoginAccountResponse> => {
-  const existingAccount = await prisma.account.findUnique({
-    where: { email: data.email },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      password: true,
-      avatar: true,
-      role: {
-        select: {
-          name_role: true,
-          rolePermissions: {
-            select: { permission: { select: { name: true } } },
-          },
-        },
-      },
-      is_active: true,
-    },
-  });
-
-  if (!existingAccount) {
-    return {
-      success: false,
-      errors: { email: "Bạn nhập email sai" },
-    };
-  }
-
-  if (!existingAccount?.is_active) {
-    return {
-      success: false,
-      errors: { email: "Tài khoản đã bị khóa" },
-    };
-  }
-
-  const passwordMatch = await bcrypt.compare(
-    data.password,
-    existingAccount.password,
-  );
-
-  if (!passwordMatch) {
-    return {
-      success: false,
-      errors: { password: "Bạn nhập mật khẩu sai" },
-    };
-  }
-
-  const { password, ...safeAccount } = existingAccount;
-
-  return {
-    success: true,
-    id: safeAccount.id,
-    email: safeAccount.email,
-    avatar: safeAccount.avatar,
-    username: safeAccount.name,
-    role: safeAccount.role.name_role,
-    is_active: safeAccount.is_active,
-    permissions: safeAccount.role.rolePermissions.map(
-      (permission) => permission.permission.name,
-    ),
-  };
-};
-
-const loginUser = async (data: {
-  email: string;
-  password: string;
-}): Promise<LoginUserResponse> => {
+}): Promise<LoginResponse> => {
   const existingUser = await prisma.user.findUnique({
     where: { email: data.email },
     select: {
@@ -113,6 +33,15 @@ const loginUser = async (data: {
       avatar: true,
       is_active: true,
       points: true,
+      roleId: true,
+      role: {
+        select: {
+          name_role: true,
+          rolePermissions: {
+            select: { permission: { select: { name: true } } },
+          },
+        },
+      },
     },
   });
 
@@ -123,7 +52,7 @@ const loginUser = async (data: {
     };
   }
 
-  if (!existingUser?.is_active) {
+  if (!existingUser.is_active) {
     return {
       success: false,
       errors: { email: "Tài khoản đã bị khóa" },
@@ -143,6 +72,7 @@ const loginUser = async (data: {
   }
 
   const { password, ...safeUser } = existingUser;
+  const isAdmin = safeUser.role?.rolePermissions.length !== 0;
 
   return {
     success: true,
@@ -152,9 +82,12 @@ const loginUser = async (data: {
     username: safeUser.name,
     is_active: safeUser.is_active,
     points: safeUser.points,
+    isAdmin,
+    role: safeUser.role?.name_role,
+    permissions: safeUser.role?.rolePermissions.map((rp) => rp.permission.name),
   };
 };
 
-const authModel = { loginAccount, loginUser };
+const authModel = { login };
 
 export default authModel;

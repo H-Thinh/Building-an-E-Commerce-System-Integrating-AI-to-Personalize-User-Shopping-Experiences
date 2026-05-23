@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { getAllOrderStatuses, getMyOrders } from "../../api/orderApi";
 import { createVNPayUrl, type PaymentStatus } from "../../api/paymentApi";
@@ -10,12 +11,14 @@ import ReviewForm from "../../components/review/ReviewForm";
 import OrderDetail from "../../components/order/OrderDetail";
 
 import type {
+  OrderItemType,
   OrderStatusCode,
   OrderStatusType,
   OrderType,
 } from "../../type/OrderType";
 
 function OrderPage() {
+  const navigate = useNavigate();
   const [dataMyOrders, setDataMyOrders] = useState<OrderType[]>([]);
 
   const [dataOrderStatus, setDataOrderStatus] = useState<OrderStatusType[]>([]);
@@ -26,6 +29,8 @@ function OrderPage() {
   const [isShowDetail, setIsShowDetail] = useState(false);
 
   const [isOrder, setIsOrder] = useState<number | null>(null);
+
+  const [reviewingItem, setReviewingItem] = useState<OrderItemType | null>(null);
 
   const getDataMyOrder = async () => {
     try {
@@ -40,6 +45,7 @@ function OrderPage() {
           isComment: false,
         })),
       );
+      console.log(resMOrder);
     } catch (error) {
       console.log(error);
     }
@@ -57,7 +63,15 @@ function OrderPage() {
     );
   }, [selectOrderStatus, dataMyOrders]);
 
-  function hanldeShowComment(orderId: number) {
+  function hanldeShowComment(orderId: number, specificItem?: OrderItemType) {
+    if (specificItem) {
+      // Đánh giá sản phẩm cụ thễ
+      setReviewingItem(specificItem);
+    } else {
+      // Đóng modal review
+      setReviewingItem(null);
+    }
+    
     setDataMyOrders((prev) =>
       prev.map((p) =>
         p.id === orderId ? { ...p, isComment: !p.isComment } : p,
@@ -114,6 +128,10 @@ function OrderPage() {
     } catch (error) {
       console.log(error);
     }
+  };
+
+  const handleContactSupport = (order: OrderType) => {
+    navigate(`/chatAI?context=order&orderId=${order.id}`);
   };
 
   return (
@@ -191,47 +209,74 @@ function OrderPage() {
                 </span>
               </div>
               <div className="flex flex-col gap-4">
-                {order.items.map((i) => {
+                {order.items.map((item) => {
                   return (
-                    <div className="flex gap-4">
+                    <div key={item.id} className="flex gap-4">
                       <img
                         alt="Product Image 1"
                         className="w-20 h-20 object-cover rounded-lg"
-                        src={i.imageVariant}
+                        src={item.imageVariant}
                       />
                       <div className="flex flex-col flex-grow">
                         <h4 className="font-semibold text-text-light-primary dark:text-text-dark-primary">
-                          {i.name}
+                          {item.name}
                         </h4>
                         <p className="text-sm text-text-light-secondary dark:text-text-dark-secondary">
-                          Số lượng: {i.quantity}
+                          Số lượng: {item.quantity}
                         </p>
                         <p className="text-sm font-medium text-text-light-primary dark:text-text-dark-primary mt-auto">
                           {formatMoneyString(
-                            String(i.quantity * Number(i.price)),
+                            String(item.quantity * Number(item.price)),
                           )}
                           ₫
                         </p>
+                      </div>
+                      <div className="flex flex-col gap-2 items-end">
+                        {item.hasReview ? (
+                          <div className="flex flex-col items-end gap-1">
+                            <span className="text-xs text-green-600 font-medium">
+                              ✓ Đã đánh giá
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {[...Array(5)].map((_, i) => (
+                                <span
+                                  key={i}
+                                  className={`text-xs ${
+                                    i < item.review.rating
+                                      ? "text-yellow-400"
+                                      : "text-gray-300"
+                                  }`}
+                                >
+                                  ★
+                                </span>
+                              ))}
+                            </div>
+                            {item.review.content && (
+                              <p className="text-xs text-text-light-secondary dark:text-text-dark-secondary max-w-32 text-right line-clamp-2">
+                                {item.review.content}
+                              </p>
+                            )}
+                          </div>
+                        ) : item.canReview ? (
+                          <button
+                            onClick={() => hanldeShowComment(order.id, item)}
+                            className="px-3 py-1.5 text-xs font-medium bg-primary/20 text-primary rounded-lg hover:bg-primary/30 transition-colors"
+                          >
+                            Đánh giá
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   );
                 })}
               </div>
-              {order.status.code === "DELIVERED" && order ? (
-                <button
-                  onClick={() => hanldeShowComment(order.id)}
-                  className="flex min-w-[84px] self-start sm:self-center cursor-pointer items-center justify-center overflow-hidden rounded-lg h-9 px-4 bg-primary/20 text-text-light-primary dark:bg-primary/30 dark:text-text-dark-primary text-xs font-bold leading-normal tracking-[0.015em]"
-                >
-                  <span className="truncate">Đánh giá sản phẩm</span>
-                </button>
-              ) : (
-                <></>
-              )}
               <ReviewForm
                 items={order.items}
                 isComment={order.isComment}
                 order={order}
+                reviewingItem={reviewingItem}
                 onToggleComment={hanldeShowComment}
+                onReviewSuccess={getDataMyOrder}
               />
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pt-4 border-t border-border-light dark:border-border-dark">
                 <div className="flex flex-col">
@@ -243,11 +288,12 @@ function OrderPage() {
                   {["DELIVERED", "CANCELLED", "RETURNED"].includes(
                     order.status.code,
                   ) ? (
-                    <button className="flex min-w-[84px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-9 px-4 bg-primary/20 text-text-light-primary dark:bg-primary/30 dark:text-text-dark-primary text-xs font-bold leading-normal tracking-[0.015em]">
-                      <span className="truncate">Mua lại</span>
-                    </button>
+                    <></>
                   ) : (
-                    <button className="flex min-w-[84px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-9 px-4 text-text-light-primary dark:text-text-dark-primary bg-transparent border border-border-light dark:border-border-dark hover:bg-black/5 dark:hover:bg-white/5 text-xs font-bold leading-normal tracking-[0.015em]">
+                    <button
+                      onClick={() => handleContactSupport(order)}
+                      className="flex min-w-[84px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-9 px-4 text-text-light-primary dark:text-text-dark-primary bg-transparent border border-border-light dark:border-border-dark hover:bg-black/5 dark:hover:bg-white/5 text-xs font-bold leading-normal tracking-[0.015em]"
+                    >
                       <span className="truncate">Liên hệ hỗ trợ</span>
                     </button>
                   )}

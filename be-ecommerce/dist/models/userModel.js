@@ -14,6 +14,7 @@ const createUser = async (data) => await PrismaClient_1.default.user.create({
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
         is_active: true,
         is_verifyEmail: true,
         createdAt: true,
@@ -21,7 +22,10 @@ const createUser = async (data) => await PrismaClient_1.default.user.create({
     },
 });
 const getAllUsers = async (search, skip = 0, take = 10) => {
-    const where = search ? { name: { contains: search } } : {};
+    const where = {
+        role: { name_role: "User" }, // Only customers
+        ...(search && { name: { contains: search } }),
+    };
     const [users, total] = await Promise.all([
         PrismaClient_1.default.user.findMany({
             where,
@@ -54,6 +58,43 @@ const getAllUsers = async (search, skip = 0, take = 10) => {
         total,
     };
 };
+const getAllAdmins = async (search, skip = 0, take = 10) => {
+    const where = {
+        role: {
+            name_role: {
+                notIn: ["Admin", "User"],
+            },
+        },
+        ...(search && { name: { contains: search } }),
+    };
+    const [admins, total] = await Promise.all([
+        PrismaClient_1.default.user.findMany({
+            where,
+            skip,
+            take,
+            select: {
+                id: true,
+                email: true,
+                name: true,
+                phone: true,
+                avatar: true,
+                is_active: true,
+                createdAt: true,
+                updatedAt: true,
+                role: { select: { name_role: true } },
+            },
+        }),
+        PrismaClient_1.default.user.count({ where }),
+    ]);
+    return {
+        data: admins.map(({ role, is_active, ...rest }) => ({
+            ...rest,
+            nameRole: role?.name_role,
+            isActive: is_active,
+        })),
+        total,
+    };
+};
 const getUserById = async (id) => await PrismaClient_1.default.user.findUnique({
     where: { id },
     select: {
@@ -64,9 +105,16 @@ const getUserById = async (id) => await PrismaClient_1.default.user.findUnique({
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
         is_active: true,
         pointHistory: true,
         is_verifyEmail: true,
+        role: {
+            select: {
+                id: true,
+                name_role: true,
+            },
+        },
     },
 });
 const getUserByEmail = async (email) => await PrismaClient_1.default.user.findUnique({
@@ -80,6 +128,7 @@ const getUserByEmail = async (email) => await PrismaClient_1.default.user.findUn
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
         is_active: true,
         is_verifyEmail: true,
         createdAt: true,
@@ -97,6 +146,7 @@ const getUserByName = async (name) => await PrismaClient_1.default.user.findFirs
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
         is_active: true,
         is_verifyEmail: true,
         createdAt: true,
@@ -114,6 +164,7 @@ const updateUserById = async (id, data) => {
                 email: data.email,
                 name: data.name,
                 phone: data.phone,
+                roleId: data.roleId,
                 ...(incrementPoints !== 0 && {
                     points: { increment: incrementPoints },
                 }),
@@ -126,6 +177,7 @@ const updateUserById = async (id, data) => {
                 address: true,
                 points: true,
                 avatar: true,
+                roleId: true,
             },
         });
         const shouldLogPoints = data.type && incrementPoints !== 0;
@@ -157,6 +209,7 @@ const updateUserPoints = async (id, points) => await PrismaClient_1.default.user
     },
 });
 const checkNameExcludeId = async (name, id) => await PrismaClient_1.default.user.findFirst({ where: { name, NOT: { id } } });
+const checkEmailExcludeId = async (email, id) => await PrismaClient_1.default.user.findFirst({ where: { email, NOT: { id } } });
 const searchUser = async (nameUser) => await PrismaClient_1.default.user.findMany({
     where: { name: { contains: nameUser } },
     select: {
@@ -168,6 +221,7 @@ const searchUser = async (nameUser) => await PrismaClient_1.default.user.findMan
         address: true,
         points: true,
         avatar: true,
+        roleId: true,
         is_active: true,
         is_verifyEmail: true,
         createdAt: true,
@@ -178,6 +232,7 @@ const getTotalUsers = async (startDate, endDate) => {
     const result = await PrismaClient_1.default.user.aggregate({
         _count: true,
         where: {
+            roleId: null, // Only count customers
             createdAt: {
                 gte: startDate,
                 lte: endDate,
@@ -205,6 +260,7 @@ const userModel = {
     createUser,
     searchUser,
     getAllUsers,
+    getAllAdmins,
     getUserById,
     getTotalUsers,
     getUserByName,
@@ -215,5 +271,6 @@ const userModel = {
     toggleUserActive,
     updateUserPoints,
     checkNameExcludeId,
+    checkEmailExcludeId,
 };
 exports.default = userModel;

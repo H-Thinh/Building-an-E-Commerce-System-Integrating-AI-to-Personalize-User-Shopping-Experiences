@@ -1,35 +1,10 @@
-import { useEffect, useState } from "react";
-import { getAllOrderStatus, getAllProductStatus } from "../../api/statusApi";
-import { useToast } from "../../hook/useToast";
 import { StatusType } from "../../types/StatusType";
 
 interface OrderOrProductListProps {
-  activeTypeStatus: "product" | "order";
+  dataStatuses: StatusType[];
 }
 
-function OrderOrProductList({ activeTypeStatus }: OrderOrProductListProps) {
-  const { showToast } = useToast();
-
-  const [dataStatuses, setDataStatuses] = useState<StatusType[]>([]);
-
-  const getDataProductOrOrderStatus = async () => {
-    try {
-      if (activeTypeStatus === "order") {
-        const resOrders = await getAllOrderStatus();
-        setDataStatuses(resOrders.data);
-      } else {
-        const resProducts = await getAllProductStatus();
-        setDataStatuses(resProducts.data);
-      }
-    } catch (error: any) {
-      showToast(error.response?.data?.message || "Lỗi", "error");
-    }
-  };
-
-  useEffect(() => {
-    getDataProductOrOrderStatus();
-  }, [activeTypeStatus]);
-
+function OrderOrProductList({ dataStatuses }: OrderOrProductListProps) {
   return (
     <div className="mt-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
       <table className="w-full text-left border-collapse">

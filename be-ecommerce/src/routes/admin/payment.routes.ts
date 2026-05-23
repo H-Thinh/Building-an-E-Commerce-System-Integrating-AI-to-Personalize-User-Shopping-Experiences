@@ -1,18 +1,16 @@
 import { Router } from "express";
-
 import paymentController from "../../controllers/paymentController";
-
 import verifyToken from "../../middlewares/verifyToken";
-import { checkRole } from "../../middlewares/checkRole";
+import { checkPermission } from "../../middlewares/checkPermission";
 
 const router = Router();
 
-router.get("/revenue", verifyToken, paymentController.getRevenue);
+router.get("/revenue", verifyToken, checkPermission("payment.view_revenue"), paymentController.getRevenue);
 
 router.patch(
   "/:id/cod-confirm/:adminId",
   verifyToken,
-  checkRole(["admin"]),
+  checkPermission("order.confirm_cod"),
   paymentController.confirmCodPaymentReceived,
 );
 

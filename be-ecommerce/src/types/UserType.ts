@@ -5,6 +5,7 @@ export interface CreateUserType {
   phone?: string;
   address?: string;
   avatar?: string;
+  roleId?: number;
 }
 
 export interface UpdateUserType {
@@ -13,6 +14,8 @@ export interface UpdateUserType {
   phone?: string;
   address?: string;
   avatar?: string;
+  password?: string;
+  roleId?: number;
   points?: number;
   type?: "increase" | "decrease";
   description?: string;
@@ -27,6 +30,7 @@ export default interface UserType {
   address: string;
   points: number;
   avatar: string;
+  roleId?: number;
   is_active: boolean;
   is_verifyEmail: boolean;
   createdAt: Date;

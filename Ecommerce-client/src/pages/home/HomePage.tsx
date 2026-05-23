@@ -101,7 +101,7 @@ function HomePage() {
         </div>
       </section>
       <FeaturedProdustList />
-      <section className="bg-neutral-light py-10">
+      {/* <section className="bg-neutral-light py-10">
         <div className="px-6 md:px-12 max-w-7xl mx-auto">
           <div className="text-center mb-16">
             <h2 className="text-3xl font-light tracking-tight text-primary uppercase">
@@ -227,7 +227,7 @@ function HomePage() {
             </div>
           </div>
         </div>
-      </section>
+      </section> */}
     </main>
   );
 }

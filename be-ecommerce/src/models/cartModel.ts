@@ -95,6 +95,15 @@ const getProductsToCart = async (cartId: number, userId: number) => {
   };
 };
 
+const findOrCreateCart = async (userId: number) => {
+  // Use upsert to avoid race condition
+  return await prisma.cart.upsert({
+    where: { userId },
+    update: {}, // No update needed if exists
+    create: { userId },
+  });
+};
+
 const findCartByUserId = async (userId: number) =>
   await prisma.cart.findUnique({ where: { userId } });
 
@@ -138,6 +147,7 @@ const cartModel = {
   createCart,
   addProductToCart,
   findCartByUserId,
+  findOrCreateCart,
   decreaseQuantity,
   increaseQuantity,
   getProductsToCart,

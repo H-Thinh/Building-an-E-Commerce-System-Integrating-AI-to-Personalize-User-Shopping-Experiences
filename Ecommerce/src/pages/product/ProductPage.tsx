@@ -7,6 +7,9 @@ import SearchInput from "../../components/common/SearchInput";
 import ProductForm from "../../components/product/ProductForm";
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
+
+import { Pagination } from "antd";
+
 import ProductList from "../../components/product/ProductList";
 import { CategoryType } from "../../types/CategoryType";
 import { getAllCategory } from "../../api/categoryApi";
@@ -25,6 +28,12 @@ function ProductPage() {
 
   const [selectCatetory, setSelectCategory] = useState(0);
 
+  const [page, setPage] = useState<number>(1);
+
+  const [totalProducts, setTotalProducts] = useState(0);
+
+  const limitProducts = 10;
+
   const [inputSearch, setInputSearch] = useState<{ searchProduct: string }>({
     searchProduct: "",
   });
@@ -33,12 +42,20 @@ function ProductPage() {
 
   const [dataProducts, setDataProducts] = useState<ProductType[]>([]);
 
+  const [isLoading, setIsLoading] = useState(false);
+
   const getDataProducts = async (search?: string) => {
     try {
-      const resProducts = await getAllProducts(search);
-      setDataProducts(resProducts.data);
+      setIsLoading(true);
+      const resProducts = await getAllProducts(limitProducts, page, search);
+      setDataProducts(resProducts.data || []);
+      setTotalProducts(resProducts.total || 0);
     } catch (error: any) {
       showToast(error.response?.data?.message || "Lỗi", "error");
+      setDataProducts([]);
+      setTotalProducts(0);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -53,8 +70,11 @@ function ProductPage() {
 
   useEffect(() => {
     getDataSelectForProduct();
-    getDataProducts();
   }, []);
+
+  useEffect(() => {
+    getDataProducts();
+  }, [page]);
 
   function handleSearchProduct(e: ChangeEvent<HTMLInputElement>) {
     const value = e.target.value;
@@ -64,17 +84,13 @@ function ProductPage() {
       searchProduct: value,
     }));
 
-    if (!value.trim()) {
-      getDataProducts();
-      return;
-    }
-
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
 
     timeoutRef.current = setTimeout(() => {
-      getDataProducts(value);
+      setPage(1);
+      getDataProducts(value.trim() || undefined);
     }, 500);
   }
 
@@ -121,12 +137,46 @@ function ProductPage() {
           </select>
         </div>
       </div>
-      <ProductList
-        dataProducts={dataProducts}
-        selectCatetory={selectCatetory}
-        setIsProduct={setIsProduct}
-        setIsOpenModal={setIsOpenModal}
-      />
+      {isLoading ? (
+        <div className="p-12 text-center bg-card-light dark:bg-card-dark rounded-xl border border-border-light dark:border-border-dark">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"></div>
+          <p className="mt-4 text-text-muted-light dark:text-text-muted-dark">
+            Đang tải...
+          </p>
+        </div>
+      ) : dataProducts.length === 0 ? (
+        <div className="p-12 text-center bg-card-light dark:bg-card-dark rounded-xl border border-border-light dark:border-border-dark">
+          <p className="text-text-muted-light dark:text-text-muted-dark">
+            {inputSearch.searchProduct
+              ? "Không tìm thấy sản phẩm nào"
+              : "Chưa có sản phẩm nào"}
+          </p>
+        </div>
+      ) : (
+        <>
+          <ProductList
+            dataProducts={dataProducts}
+            selectCatetory={selectCatetory}
+            setIsProduct={setIsProduct}
+            setIsOpenModal={setIsOpenModal}
+            onReload={getDataProducts}
+          />
+          <div className="flex flex-col sm:flex-row items-center justify-between mt-6 px-6">
+            <p className="text-sm text-text-muted-light dark:text-text-muted-dark mb-4 sm:mb-0">
+              Hiển thị{" "}
+              <span className="font-medium">{(page - 1) * limitProducts + 1}</span>{" "}
+              - <span className="font-medium">{Math.min(page * limitProducts, totalProducts)}</span> trên{" "}
+              <span className="font-medium">{totalProducts}</span> sản phẩm
+            </p>
+            <Pagination
+              current={page}
+              total={totalProducts}
+              pageSize={limitProducts}
+              onChange={(e) => setPage(e)}
+            />
+          </div>
+        </>
+      )}
       <ProductForm
         getDataProducts={getDataProducts}
         idProduct={idProduct}

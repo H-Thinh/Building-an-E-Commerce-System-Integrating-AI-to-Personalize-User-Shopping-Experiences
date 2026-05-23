@@ -39,7 +39,7 @@ function SideBarLeftForUser() {
     },
     {
       path: "/info/order",
-      label: "Quản lý đơn hàng",
+      label: "Đơn hàng của tôi",
       icon: MdLocalShipping,
     },
     {

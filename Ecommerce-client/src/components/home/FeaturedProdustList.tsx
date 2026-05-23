@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 
 import { FeaturedProducts } from "../../api/productApi";
 
@@ -12,6 +13,7 @@ import { addItem } from "../../redux/cart/cartSlice";
 
 import { addProductToCart } from "../../api/cartApi";
 import type { ProductType } from "../../type/ProductType";
+import type { RootState } from "../../redux/store/store";
 
 function FeaturedProdustList() {
   const navigate = useNavigate();
@@ -29,6 +31,9 @@ function FeaturedProdustList() {
   };
 
   const dispatch = useDispatch();
+  const isAuthenticated = useSelector(
+    (state: RootState) => state.auth.isAuthenticated,
+  );
 
   const [selectedSize, setSelectedSize] = useState<
     Record<number, number | null>
@@ -76,7 +81,9 @@ function FeaturedProdustList() {
         }),
       );
 
-      await addProductToCart(variant.id, 1);
+      if (isAuthenticated) {
+        await addProductToCart(variant.id, 1);
+      }
     } catch (error) {
       console.log(error);
     }
@@ -94,7 +101,7 @@ function FeaturedProdustList() {
       </div>
       <input className="hidden" id="load-more-trigger" type="checkbox" />
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-        {dataFeaturedProducts.map((feaPro, i) => {
+        {dataFeaturedProducts.map((feaPro, _) => {
           const currentColor = selectedColor[feaPro.id] ?? null;
           const currentSize = selectedSize[feaPro.id] ?? null;
 

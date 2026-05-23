@@ -4,6 +4,7 @@ import MainLayout from "../layout/MainLayout/MainLayout";
 
 import SalePage from "../pages/sale/SalePage";
 import LoginPage from "../pages/login/LoginPage";
+import GoogleAdminCallbackPage from "../pages/login/GoogleAdminCallbackPage";
 import OrderPage from "../pages/order/OrderPage";
 import ReportPage from "../pages/report/ReportPage";
 import StatusPage from "../pages/status/StatusPage";
@@ -30,6 +31,7 @@ function MainRoutes() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/sales" element={<SalePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/login/admin/callback" element={<GoogleAdminCallbackPage />} />
 
         <Route path="/orders">
           <Route index element={<OrderPage />} />

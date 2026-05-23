@@ -1,45 +1,14 @@
 import { Router } from "express";
-
 import permissionController from "../../controllers/permissionController";
-
-import { checkRole } from "../../middlewares/checkRole";
 import verifyToken from "../../middlewares/verifyToken";
+import { checkPermission } from "../../middlewares/checkPermission";
 
 const router = Router();
 
-router.post(
-  "/",
-  verifyToken,
-  // checkRole(["admin"]),
-  permissionController.createPermission,
-);
-
-router.put(
-  "/:permissionId",
-  verifyToken,
-  checkRole(["admin"]),
-  permissionController.updatePermissionById,
-);
-
-router.delete(
-  "/:permissionId",
-  verifyToken,
-  checkRole(["admin"]),
-  permissionController.deletePermissionById,
-);
-
-router.get(
-  "/",
-  verifyToken,
-  // checkRole(["admin"]),
-  permissionController.getPermissions,
-);
-
-router.get(
-  "/:permissionId",
-  verifyToken,
-  // checkRole(["admin"]),
-  permissionController.getPermissionById,
-);
+router.get("/", verifyToken, checkPermission("permission.view"), permissionController.getPermissions);
+router.get("/:permissionId", verifyToken, checkPermission("permission.view"), permissionController.getPermissionById);
+router.post("/", verifyToken, checkPermission("permission.create"), permissionController.createPermission);
+router.put("/:permissionId", verifyToken, checkPermission("permission.update"), permissionController.updatePermissionById);
+router.delete("/:permissionId", verifyToken, checkPermission("permission.delete"), permissionController.deletePermissionById);
 
 export default router;

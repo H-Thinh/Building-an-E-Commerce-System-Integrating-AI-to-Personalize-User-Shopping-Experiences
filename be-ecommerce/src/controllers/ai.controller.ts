@@ -1,8 +1,10 @@
-import { Response } from "express";
-import { AuthenticatedRequest } from "../types/express";
+import { Request, Response } from "express";
 import { parseUserQuery } from "../services/ai/ai.service";
+import { AuthenticatedRequest } from "../types/express";
 
-export const aiSearch = async (req: AuthenticatedRequest, res: Response) => {
+export const aiSearch = async (req: Request, res: Response) => {
+  const user = (req as AuthenticatedRequest).user;
+  
   try {
     const { message } = req.body;
 
@@ -10,7 +12,11 @@ export const aiSearch = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ message: "Thiếu nội dung tin nhắn." });
     }
 
-    const userId = req.user?.id as number;
+    const userId = user?.userId;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
 
     const { message: msg, data, type } = await parseUserQuery(message, userId);
 
