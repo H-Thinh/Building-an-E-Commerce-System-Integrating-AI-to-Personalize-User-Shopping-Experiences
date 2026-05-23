@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables
+.env
+**/.env
+.env.local
+.env.production
+
+# Build output
+dist/
+**/dist/
+build/
+**/build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker (không push docker-compose)
+docker-compose.yml
+docker-compose*.yml
+Dockerfile
+**/Dockerfile
+
+# Prisma generated
+be-ecommerce/src/generated/
+
+# IDE
+.vscode/
+.idea/
